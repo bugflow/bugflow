@@ -295,6 +295,9 @@ def api_from_environment(
       Unset, the pages look as the package makes them.
     - ``PAGES_BRAND``: the name each page's navigation begins with.
       Unset, it begins with none.
+    - ``PAGES_ICON``: an SVG file every page names as its icon, served
+      at ``/icon.svg``. Read when the API starts, which it does not if
+      the file cannot be read. Unset, the pages name no icon.
     - ``BUILD_SHA``: the full git sha of the build, recorded with every
       journal entry.
     - ``POLICY_CHECKS``: the checks this server performs, comma-separated.
