@@ -1,5 +1,6 @@
 """Tests of how an operator dresses the pages: a theme loaded after the
-pages' own stylesheet, and a brand their navigation begins with.
+pages' own stylesheet, a brand their navigation begins with, and an
+icon a browser shows for them.
 
 Every page loads the same two stylesheets and starts with the same
 navigation, so the settings page and the operations pages look alike
@@ -103,3 +104,39 @@ def test_the_look_is_read_from_the_settings(tmp_path: Path) -> None:
 def test_a_theme_that_cannot_be_read_stops_the_api(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         look_from({"PAGES_THEME": str(tmp_path / "missing.css")})
+
+
+def test_without_an_icon_the_pages_name_none() -> None:
+    server = Server()
+    assert server.client.get("/icon.svg").status_code == 404
+    for path in PAGES:
+        assert 'rel="icon"' not in server.client.get(path).text, path
+
+
+def test_every_page_names_the_icon_after_the_theme() -> None:
+    server = Server(PageLook(icon="<svg/>"))
+    for path, root in PAGES.items():
+        text = server.client.get(path).text
+        theme = f'<link rel="stylesheet" href="{root}theme.css">'
+        icon = f'<link rel="icon" type="image/svg+xml" href="{root}icon.svg">'
+        assert text.count('rel="icon"') == 1, path
+        head = text.index("</head>")
+        assert text.index(theme) < text.index(icon) < head, path
+
+
+def test_the_icon_is_served_as_the_operator_drew_it() -> None:
+    server = Server(PageLook(icon="<svg/>"))
+    icon = server.client.get("/icon.svg")
+    assert icon.headers["content-type"].startswith("image/svg+xml")
+    assert icon.text == "<svg/>"
+
+
+def test_the_icon_is_read_from_the_settings(tmp_path: Path) -> None:
+    icon = tmp_path / "icon.svg"
+    icon.write_text("<svg/>", encoding="utf-8")
+    assert look_from({"PAGES_ICON": str(icon)}) == PageLook(icon="<svg/>")
+
+
+def test_an_icon_that_cannot_be_read_stops_the_api(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        look_from({"PAGES_ICON": str(tmp_path / "missing.svg")})

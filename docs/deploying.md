@@ -195,6 +195,7 @@ before the first deployment, even if two roles share one.
 | `bugflow_settings_scope` | `api` | The scopes the page asks for. Default `openid profile`. They must give a token for the audience that carries the person's roles: at Zitadel, add `urn:zitadel:iam:org:project:id:{project}:aud` and `urn:zitadel:iam:org:projects:roles` |
 | `bugflow_pages_theme` | `api` | A stylesheet's path inside the container, which every page loads after its own, at `/theme.css`, so its rules override the pages'. The API does not start if it cannot read it. Not written if empty, and then the pages look as the package makes them |
 | `bugflow_pages_brand` | `api` | The name each page's navigation begins with. Not written if empty, and then none |
+| `bugflow_pages_icon` | `api` | An SVG file's path inside the container, which every page names as its icon, at `/icon.svg`. The API does not start if it cannot read it. Not written if empty, and then the pages name no icon |
 
 The API does not start until its settings hold an issuer, an audience,
 a client, a roles claim and a deployer role. Compose starts it again
