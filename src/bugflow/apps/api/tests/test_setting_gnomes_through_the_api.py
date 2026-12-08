@@ -313,3 +313,30 @@ def test_a_gnome_set_to_a_profile_that_is_gone_takes_the_default() -> None:
 
     assert answered.status_code == 200
     assert answered.json()["gnomes"]["prose"]["profile"] == "default"
+
+
+def test_a_setting_that_differs_from_the_standards_says_what_they_give() -> (
+    None
+):
+    server = Server()
+    files = {
+        path: text for path, text in READ.items() if path != "pace-layers.toml"
+    } | {
+        "standards.toml": (
+            '[repository."example-org/widgets"]\n'
+            'gnomes = ["prose"]\n'
+            'strictness = "advise"\n'
+        )
+    }
+    deployed(server, files)
+    bounded(server)
+
+    off = server.client.put(
+        WIDGETS, json={"behaviour": "off"}, headers=bearer(ADMINISTRATOR)
+    )
+    advise = server.client.put(
+        WIDGETS, json={"behaviour": "advise"}, headers=bearer(ADMINISTRATOR)
+    )
+
+    assert off.json()["gnomes"]["prose"]["standards"] == "advise default"
+    assert advise.json()["gnomes"]["prose"]["standards"] is None

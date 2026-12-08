@@ -301,6 +301,11 @@ calibration, glossary, editor.
 - A reviewer the binding names no default profile for has one of every
   policy of it the server answers.
 - A binding's pace-layers.toml pairs processes with cadences.
+- The server makes a binding's pace layers and profiles from its
+  standards.toml.
+- A deployment put in force applies what its standards.toml changed to
+  the settings, allowances and boundaries.
+- A setting an operator made stands until standards.toml changes it.
 - The commit a binding pins a gnome at is the ref a garden declares it
   at. Not tested here: held by the maintainer of the binding and the
   garden.

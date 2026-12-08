@@ -842,6 +842,8 @@ def run(
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(_said(answered))
+    for line in answered.applied:
+        print(f"  {line}")
     return 0
 
 

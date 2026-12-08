@@ -1,7 +1,7 @@
 """Read a deployment from a directory laid out as a policy repository.
 
 Only the files a server reads are taken: each reviewer's manifest, its
-``periodic.md``, its policies and its doctrine, the two files beside
+``periodic.md``, its policies and its doctrine, the files beside
 the reviewers, the words documents under ``glossary/``, and the editor's
 ``pr-comment-editor.md`` and ``pr-comment-editor/examples/``. A
 reviewer's policies and doctrine are in its ``policies`` and
@@ -23,6 +23,7 @@ from bugflow.method.domain.models.policy_deployment import (
 
 #: The files of a deployment, as patterns from the top of the directory.
 PATTERNS = (
+    "standards.toml",
     "pace-layers.toml",
     "declarations.toml",
     "profiles.toml",

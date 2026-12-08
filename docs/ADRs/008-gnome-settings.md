@@ -12,7 +12,10 @@ settings, the profiles, discovery and the settings page are released
 in v0.0.17 and v0.0.18, and a deployment carrying `declarations.toml`
 is refused. Amended, 2026-11-10: a setting names its tenant (ADR 012).
 Amended, 2026-11-11: a setting switched off holds no profile in place,
-so a gnome switched off everywhere may leave the binding.
+so a gnome switched off everywhere may leave the binding. Amended,
+2026-12-09: a deployment that carries `standards.toml` sets each gnome
+the file names, and a setting made here stands until the file changes
+it (ADR 013).
 
 ## Context
 

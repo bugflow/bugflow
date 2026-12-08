@@ -29,3 +29,6 @@ class ServerAnswer:
     #: The tenant's deployment in force after the call, or None if the
     #: tenant has never been sent one.
     in_force: InForce | None
+    #: What the deployment's standards.toml changed when it was put in
+    #: force, a line each.
+    applied: tuple[str, ...] = ()

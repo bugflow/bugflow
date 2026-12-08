@@ -162,6 +162,18 @@ text = "A binding's pace-layers.toml pairs processes with cadences."
 
 [[requirement]]
 group = "Binding"
+text = "The server makes a binding's pace layers and profiles from its standards.toml."
+
+[[requirement]]
+group = "Binding"
+text = "A deployment put in force applies what its standards.toml changed to the settings, allowances and boundaries."
+
+[[requirement]]
+group = "Binding"
+text = "A setting an operator made stands until standards.toml changes it."
+
+[[requirement]]
+group = "Binding"
 text = "The commit a binding pins a gnome at is the ref a garden declares it at."
 held_by = "the maintainer of the binding and the garden"
 

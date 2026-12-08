@@ -51,4 +51,5 @@ class SendPoliciesUseCase:
             )
             if in_force
             else None,
+            applied=answer.applied,
         )

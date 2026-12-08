@@ -169,6 +169,8 @@ def _answer(said: dict[str, Any]) -> ServerAnswer:
         )
         if in_force
         else None,
+        # A server from before ADR 013 answers no applied lines.
+        applied=tuple(str(line) for line in said.get("applied", ())),
     )
 
 
