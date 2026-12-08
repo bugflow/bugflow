@@ -365,12 +365,21 @@ and an editor each change one file" (ADR 013) proposes:
     at = "SUN 23:30"
     spend = "2 USD"
 
+    [periodic.read-the-documents]
+    gnome = "repository"
+    every = "weekly"
+    at = "SUN 23:30"
+
 `bugflow standards` reads it, writes `profiles.toml` and
 `pace-layers.toml`, and prints the `bugflow set`, `bugflow allow` and
 `bugflow declare` commands that make the database agree with it. A
 gnome's `leave_out` takes policies out of its `default` profile. A
 repository's `leave_out` makes a profile named for what it leaves out,
-such as `without-sc-02`. `bugflow standards --check` exits 1 when
+such as `without-sc-02`. A periodic review that names a gnome in
+place of a reviewer runs on each repository where that gnome is set
+above `off`, so it names no repositories and no strictness, and its
+`spend` is allowed on each of those repositories.
+`bugflow standards --check` exits 1 when
 either file differs from what the standards make, for a binding's
 pipeline to run. The server does not read `standards.toml` yet, and
 the decision record leaves open whether the file belongs in the
