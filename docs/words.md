@@ -45,8 +45,8 @@ A skill folder is the agentskills.io format: <https://agentskills.io>.
   [The policy package](policy-package.md), "The manifest".
 - **Calibration.** One run of a policy over all of its cases, counting
   the cases the judge answered correctly, recorded in the policy's
-  notes below `=== calibration`. [What a gnome is](gnomes.md),
-  "Measure a policy".
+  notes below `=== calibration`. `bugflow try` runs one.
+  [What a gnome is](gnomes.md), "Measure a policy".
 
 ## A server and what it says
 

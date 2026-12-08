@@ -364,8 +364,13 @@ calibration, glossary, editor.
 
 **Calibration**
 
-- Bugflow has no command that runs a calibration. Not tested here:
-  nothing holds it.
+- bugflow try puts each case of a policy to its judge once for each run,
+  and says which it answered wrongly.
+- A policy a check answers is tried through its check, once, with no
+  model.
+- Without a policy named, bugflow try tries the policies whose file or
+  cases the branch changed, and those listing a clause whose paragraph
+  it changed.
 
 **The words documents**
 
@@ -402,8 +407,9 @@ calibration, glossary, editor.
 
 ## Present limits
 
-- **Calibration is not here.** A gnome's cases are read by a
-  calibration, and this repository has no command that runs one.
+- **A calibration is not recorded.** `bugflow try` runs on the
+  editor's machine and prints its counts. The editor writes them in
+  the policy's notes.
 
 The [evaluation MCP server](evaluation-mcp.md) is an HTTP API client. It
 exchanges the caller's token and relays the API's JSON. It does not open the

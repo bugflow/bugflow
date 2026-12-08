@@ -292,8 +292,15 @@ text = "The commit status is failure when one of the reviewer's findings fails, 
 
 [[requirement]]
 group = "Calibration"
-text = "Bugflow has no command that runs a calibration."
-held_by = "nothing"
+text = "bugflow try puts each case of a policy to its judge once for each run, and says which it answered wrongly."
+
+[[requirement]]
+group = "Calibration"
+text = "A policy a check answers is tried through its check, once, with no model."
+
+[[requirement]]
+group = "Calibration"
+text = "Without a policy named, bugflow try tries the policies whose file or cases the branch changed, and those listing a clause whose paragraph it changed."
 
 [[requirement]]
 group = "The words documents"
