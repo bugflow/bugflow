@@ -455,8 +455,8 @@ def _parser() -> argparse.ArgumentParser:
     standards.add_argument(
         "--check",
         action="store_true",
-        help="write nothing, and exit 1 if either file differs from what "
-        "the standards make",
+        help="write nothing, and exit 1 if either file the binding carries "
+        "differs from what the standards make",
     )
     poll = commands.add_parser(
         "poll",

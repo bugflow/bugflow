@@ -220,7 +220,8 @@ def test_check_says_whether_the_files_are_what_the_standards_make(
     tmp_path: Path,
 ) -> None:
     binding = _binding(tmp_path)
-    assert _standards(binding, check=True)[0] == 1
+    # A binding need not carry the files: the server makes them.
+    assert _standards(binding, check=True) == (0, "", "")
 
     _standards(binding)
     assert _standards(binding, check=True) == (0, "", "")
