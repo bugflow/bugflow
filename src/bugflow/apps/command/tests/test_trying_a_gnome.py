@@ -258,6 +258,34 @@ def test_a_reworded_clause_selects_each_policy_that_lists_it(
     ) == ("ED-04",)
 
 
+def test_a_changed_note_selects_each_policy_that_lists_its_clause(
+    tmp_path: Path,
+) -> None:
+    gnome = read_gnome(write_gnome(tmp_path))
+    before = DOCTRINE.replace(
+        "Use a colon.", "Use a colon.\n\nNot judged: a quoted dash."
+    )
+    assert changed_policies(
+        gnome, gnome.agent.policies, {"doctrine/01-voice.md"}, before
+    ) == ("ED-04",)
+
+
+def test_a_policy_that_gives_no_instructions_is_tried_with_written_ones(
+    tmp_path: Path,
+) -> None:
+    root = write_gnome(tmp_path)
+    (root / "doctrine" / "01-voice.md").write_text(
+        DOCTRINE.replace("No praise.", "No praise.\n\nGrade: fail.")
+    )
+    (root / "policies" / "ED-01-voice.md").write_text(
+        POLICY.replace("Judge VOICE-6.\n", "")
+    )
+    gnome = read_gnome(root)
+    assert "- Grade: report each violation as fail." in (
+        gnome.texts["ED-01"].instructions
+    )
+
+
 def test_with_nothing_changed_nothing_is_tried(tmp_path: Path) -> None:
     status, printed, _ = try_it(
         write_gnome(tmp_path),

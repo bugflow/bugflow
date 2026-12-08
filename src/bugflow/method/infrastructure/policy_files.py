@@ -30,12 +30,20 @@ a line that does not open a list item continues the line above it, the
 way Markdown joins them, so what the model is given is the paragraph
 rather than the wrapping.
 
+A file may give no instructions: the line of three dashes is followed
+by the calibration line, or by blank lines and then the calibration
+line. Its instructions are then written from the clauses it lists and
+their notes in the doctrine (``write_instructions``), and
+``with_instructions`` gives the text with them written in, which is
+what is parsed and hashed.
+
 Nothing here knows what a prompt is for.
 """
 
 from collections.abc import Iterable
 from pathlib import Path
 
+from bugflow.method.domain.models.doctrine import Doctrine
 from bugflow.method.domain.models.policy_text import (
     CEILINGS,
     DEFAULTED_FIELDS,
@@ -43,6 +51,9 @@ from bugflow.method.domain.models.policy_text import (
     PolicyText,
     header_defaults,
     subject_of,
+)
+from bugflow.method.domain.models.written_instructions import (
+    write_instructions,
 )
 
 # Header lines that are one value each, in the order a header names
@@ -136,9 +147,48 @@ def _header(name: str, text: str) -> tuple[dict[str, str], dict[str, str]]:
     return fields, clauses
 
 
-def load_policy(path: Path) -> PolicyText:
-    """The policy a file holds."""
-    return parse_policy(path.name, path.read_text())
+def load_policy(path: Path, doctrine: Doctrine | None = None) -> PolicyText:
+    """The policy a file holds, its instructions written from the
+    doctrine's clauses if it gives none."""
+    return parse_policy(
+        path.name, with_instructions(path.name, path.read_text(), doctrine)
+    )
+
+
+def gives_instructions(text: str) -> bool:
+    """Whether a policy's text gives instructions of its own. A text
+    that is not a policy is taken to, so that parsing it says why."""
+    _, separator, rest = text.partition("\n---\n")
+    if not separator:
+        return True
+    body, found, _ = ("\n" + rest).partition(_CALIBRATION)
+    return not found or bool(body.strip())
+
+
+def with_instructions(name: str, text: str, doctrine: Doctrine | None) -> str:
+    """The policy's text with its instructions written in, if it gives
+    none, from the clauses it lists and their notes in the doctrine.
+    A text that gives instructions is returned as it is.
+
+    Raises ``ValueError``, opening with the name, for a text that gives
+    none when there is no doctrine, or whose clauses the doctrine
+    cannot write instructions from.
+    """
+    if gives_instructions(text):
+        return text
+    if doctrine is None:
+        raise ValueError(
+            f"{name}: gives no instructions, and there is no doctrine to "
+            "write them from"
+        )
+    header, _, rest = text.partition("\n---\n")
+    calibration = ("\n" + rest).partition(_CALIBRATION)[2]
+    policy = parse_policy(name, f"{header}\n---\n{_CALIBRATION}")
+    try:
+        instructions = write_instructions(policy, doctrine)
+    except ValueError as exc:
+        raise ValueError(f"{name}: {exc}") from None
+    return f"{header}\n---\n{instructions}{_CALIBRATION}{calibration}"
 
 
 def parse_policy(name: str, text: str) -> PolicyText:
@@ -190,8 +240,11 @@ def parse_policy(name: str, text: str) -> PolicyText:
     )
 
 
-def load_policies(directory: Path) -> dict[str, PolicyText]:
-    """Every policy in the directory, by id, in filename order.
+def load_policies(
+    directory: Path, doctrine: Doctrine | None = None
+) -> dict[str, PolicyText]:
+    """Every policy in the directory, by id, in filename order. A policy
+    that gives no instructions has them written from the doctrine.
 
     A directory holding no policy, or one that is not there, gives
     none: a server with no policy judges nothing.
@@ -200,16 +253,18 @@ def load_policies(directory: Path) -> dict[str, PolicyText]:
     """
     policies: dict[str, PolicyText] = {}
     for path in sorted(directory.glob("*.md")):
-        policy = load_policy(path)
+        policy = load_policy(path, doctrine)
         if policy.policy_id in policies:
             raise ValueError(f"{path.name}: {policy.policy_id} twice")
         policies[policy.policy_id] = policy
     return policies
 
 
-def policy_source(directory: Path) -> str:
+def policy_source(directory: Path, doctrine: Doctrine | None = None) -> str:
     """What the model is asked, from every policy file in the directory,
-    for a judge's fingerprint.
+    for a judge's fingerprint. A policy that gives no instructions is
+    hashed with those the doctrine writes for it, so a change to a
+    clause's notes changes the fingerprint.
 
     Everything below a file's calibration line is dropped, because it
     is dropped before the prompt is built too. Hashing it would make
@@ -217,7 +272,8 @@ def policy_source(directory: Path) -> str:
     was taken under.
     """
     return source_of(
-        path.read_text() for path in sorted(directory.glob("*.md"))
+        with_instructions(path.name, path.read_text(), doctrine)
+        for path in sorted(directory.glob("*.md"))
     )
 
 

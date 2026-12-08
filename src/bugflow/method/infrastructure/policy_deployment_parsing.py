@@ -29,7 +29,11 @@ from bugflow.method.infrastructure.editor_files import (
     parse_example,
 )
 from bugflow.method.infrastructure.pace_layer_file import parse_topology
-from bugflow.method.infrastructure.policy_files import parse_policy, source_of
+from bugflow.method.infrastructure.policy_files import (
+    parse_policy,
+    source_of,
+    with_instructions,
+)
 from bugflow.method.infrastructure.reviewer_packages import (
     MANIFEST,
     MANIFESTS,
@@ -239,7 +243,7 @@ def parse_deployment(
     policies: dict[str, dict[str, PolicyText]] = {
         agent_id: {} for agent_id in agents
     }
-    policy_texts: dict[str, list[str]] = {}
+    policy_files: dict[str, list[tuple[str, str, str]]] = {}
     doctrine_parts: dict[str, list[str]] = {}
     periodic: dict[str, str] = {}
     originals = _originals(deployment, by_directory, problems)
@@ -260,18 +264,32 @@ def parse_deployment(
         if kind[1] == "doctrine":
             doctrine_parts.setdefault(owner.agent_id, []).append(one.text)
             continue
-        policy_texts.setdefault(owner.agent_id, []).append(one.text)
-        try:
-            policy = parse_policy(PurePosixPath(one.path).name, one.text)
-        except ValueError as exc:
-            problems.append(f"{kind[2]}/policies/{exc}")
-            continue
-        if policy.policy_id in policies[owner.agent_id]:
-            problems.append(
-                f"{one.path}: a second policy with the id {policy.policy_id}"
-            )
-        else:
-            policies[owner.agent_id][policy.policy_id] = policy
+        policy_files.setdefault(owner.agent_id, []).append(
+            (one.path, kind[2], one.text)
+        )
+
+    doctrine = {
+        agent_id: joined(parts) for agent_id, parts in doctrine_parts.items()
+    }
+    # Each policy's text as it is parsed and hashed: with instructions
+    # written from the doctrine, for a policy that gives none.
+    policy_texts: dict[str, list[str]] = {}
+    for agent_id, files in policy_files.items():
+        for path, place, raw in files:
+            name = PurePosixPath(path).name
+            try:
+                text = with_instructions(name, raw, doctrine.get(agent_id))
+                policy = parse_policy(name, text)
+            except ValueError as exc:
+                problems.append(f"{place}/policies/{exc}")
+                continue
+            policy_texts.setdefault(agent_id, []).append(text)
+            if policy.policy_id in policies[agent_id]:
+                problems.append(
+                    f"{path}: a second policy with the id {policy.policy_id}"
+                )
+            else:
+                policies[agent_id][policy.policy_id] = policy
 
     unanswerable = _unanswerable(agents, policies, subjects)
     profiles = _profiles(
@@ -307,10 +325,7 @@ def parse_deployment(
             + "".join(doctrine_parts.get(agent_id, []))
             for agent_id in agents
         },
-        doctrine={
-            agent_id: joined(parts)
-            for agent_id, parts in doctrine_parts.items()
-        },
+        doctrine=doctrine,
         layers=layers,
         glossary=glossary,
         profiles=profiles,

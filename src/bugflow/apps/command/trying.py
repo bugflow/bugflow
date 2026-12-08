@@ -30,6 +30,7 @@ from bugflow.apps.worker.litellm_judge import (
     model_classes_from_environment,
 )
 from bugflow.method.domain.errors import DoctrineNotFoundError
+from bugflow.method.domain.models.doctrine import Doctrine
 from bugflow.method.domain.models.policy_text import PolicyText
 from bugflow.method.infrastructure.doctrine_directory import (
     DirectoryDoctrine,
@@ -98,8 +99,9 @@ def read_gnome(directory: Path) -> Gnome:
         raise TryError(f"{directory} holds no {' or '.join(MANIFESTS)}")
     try:
         agent = parse_agent(manifest, manifest.read_text())
-        texts = load_policies(agent.policy_dir)
-        doctrine = DirectoryDoctrine(agent.doctrine_dir).load().text
+        held = DirectoryDoctrine(agent.doctrine_dir).load()
+        texts = load_policies(agent.policy_dir, held)
+        doctrine = held.text
     except (ValueError, DoctrineNotFoundError) as exc:
         raise TryError(str(exc)) from exc
     return Gnome(
@@ -110,9 +112,22 @@ def read_gnome(directory: Path) -> Gnome:
 # Which policies a branch changed
 
 
+def _notes(doctrine: Doctrine, clause: str) -> str:
+    try:
+        return repr(doctrine.notes(clause))
+    except ValueError as exc:
+        return str(exc)
+
+
 def _paragraphs(doctrine: str, clauses: Iterable[str]) -> dict[str, str]:
+    """Each clause's paragraph and its notes for the judge, as text that
+    differs when either does."""
     text = DoctrineText(text=doctrine)
-    return {clause: text.clause(clause) or "" for clause in clauses}
+    held = Doctrine(text=doctrine)
+    return {
+        clause: f"{text.clause(clause) or ''}\n{_notes(held, clause)}"
+        for clause in clauses
+    }
 
 
 def changed_policies(
@@ -122,7 +137,7 @@ def changed_policies(
     doctrine_before: str,
 ) -> tuple[str, ...]:
     """The policies whose file or cases are among ``changed_paths``, or
-    that list a clause whose paragraph differs between
+    that list a clause whose paragraph or notes differ between
     ``doctrine_before`` and the gnome's doctrine now.
 
     ``changed_paths`` are relative to the gnome's directory.
@@ -253,7 +268,9 @@ def judge_of(
             policies=policies,
             model_classes=model_classes_from_environment(environ),
             texts={p: gnome.texts[p] for p in policies},
-            source=policy_source(gnome.agent.policy_dir),
+            source=policy_source(
+                gnome.agent.policy_dir, Doctrine(text=gnome.doctrine)
+            ),
             glossary=glossary,
         )
     except ValueError as exc:

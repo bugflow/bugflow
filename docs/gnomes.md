@@ -57,7 +57,9 @@ flowchart TD
 - A gnome has one doctrine. The files of `doctrine/` are joined in
   filename order into one document.
 - A policy does not restate the doctrine. Its header lists the clauses
-  it judges, and its instructions tell a model how to judge them.
+  it judges, and its instructions tell a model how to judge them. A
+  policy that gives no instructions is given them from the notes each
+  of its clauses carries in the doctrine.
 - A finding quotes the words at fault and cites one clause. A policy
   may cite only the clauses its header lists.
 - A policy reads one subject, named on its `evidence` line: a part of
@@ -136,9 +138,11 @@ So one gnome serves any number of servers and gardens unchanged.
 
 ### Change what a clause says
 
-Edit the clause in `doctrine/`, then run the build step. Then read each
-policy that lists the clause, because its instructions were written
-against the old words. Measure those policies again.
+Edit the clause in `doctrine/`, then run the build step. A policy that
+gives no instructions takes the change with the clause, notes and grade
+included. Read each policy that lists the clause and gives instructions
+of its own, because they were written against the old words. Measure
+those policies again with `bugflow try`.
 
 ### Add a clause
 

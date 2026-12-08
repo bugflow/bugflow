@@ -64,3 +64,60 @@ def test_the_version_follows_the_text() -> None:
     one = Doctrine(text="**RULE-1.** Terse.\n")
     assert len(one.version) == 12
     assert one.version != Doctrine(text="**RULE-1.** Plain.\n").version
+
+
+NOTED = """\
+**VOICE-21. Em dashes.** Use a colon, a comma or a full stop.
+
+An example: "the poller — at last" is two sentences.
+
+Grade: warn.
+Not judged: an em dash inside a quotation
+or a code span.
+Breaks: a dash that joins two clauses.
+
+**VOICE-22. Telling the reader.** Do not say what they think.
+
+# Git
+
+Grade: fail.
+"""
+
+
+def test_a_clause_carries_its_grade_and_notes_for_the_judge() -> None:
+    notes = Doctrine(text=NOTED).notes("VOICE-21")
+    assert notes is not None
+    assert notes.grade == "warn"
+    assert notes.notes == (
+        ("Not judged", "an em dash inside a quotation or a code span."),
+        ("Breaks", "a dash that joins two clauses."),
+    )
+
+
+def test_notes_after_the_next_clause_or_heading_are_not_the_clauses() -> None:
+    notes = Doctrine(text=NOTED).notes("VOICE-22")
+    assert notes is not None
+    assert notes.grade is None
+    assert notes.notes == ()
+    assert Doctrine(text=NOTED).notes("VOICE-9") is None
+
+
+def test_the_notes_are_not_quoted_in_a_finding() -> None:
+    assert Doctrine(text=NOTED).clause("VOICE-21") == (
+        "**VOICE-21. Em dashes.** Use a colon, a comma or a full stop."
+    )
+
+
+@pytest.mark.parametrize(
+    ("notes", "refusal"),
+    [
+        ("Grade: severe.", "Grade is 'severe', not warn or fail"),
+        ("Grade: warn.\nGrade: fail.", "VOICE-1 has 2 Grade lines"),
+    ],
+)
+def test_a_grade_that_is_not_warn_or_fail_is_refused(
+    notes: str, refusal: str
+) -> None:
+    doctrine = Doctrine(text=f"**VOICE-1. One.** Rule.\n\n{notes}\n")
+    with pytest.raises(ValueError, match=refusal):
+        doctrine.notes("VOICE-1")
