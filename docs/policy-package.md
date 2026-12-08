@@ -390,13 +390,12 @@ the file changes that repository, and the page shows the file's
 setting beside each that differs. `bugflow deploy-policies` prints a
 line for each change the server applied.
 
-A deployment that carries `standards.toml` needs neither of the other
-two files. One that carries either as well is refused if it differs
-from what the file makes. `bugflow standards` writes both files and
-prints the commands that would make the database agree, for a binding
-that still carries them; `bugflow standards --check` exits 1 when
-either differs. The decision record leaves open whether the file
-belongs in the binding or in each repository it judges.
+A binding that carries `standards.toml` carries neither of the other
+two files: a deployment that carries either beside it is refused.
+`bugflow standards` checks the file against the gnomes the binding
+holds, for its pipeline to run, and exits 1 when the binding carries
+either file. The decision record leaves open whether the file belongs
+in the binding or in each repository it judges.
 
 In a binding without `standards.toml`, which repositories a gnome
 judges is not the binding's: the server's operator sets each gnome on

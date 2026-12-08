@@ -204,3 +204,32 @@ def test_a_profile_of_a_policy_that_reads_the_glossary_is_accepted() -> None:
         subjects=JUDGED_SUBJECTS,
     )
     assert held.profiles["prose"]["default"] == ("P-01", "P-05")
+
+
+def beside_standards(name: str) -> PolicyDeployment:
+    files = {
+        path: text for path, text in READ.items() if path != "pace-layers.toml"
+    } | {
+        "standards.toml": '[repository."o/r"]\ngnomes = ["prose"]\n',
+        name: "",
+    }
+    return PolicyDeployment(
+        repository="example-org/pull-request-policies",
+        commit="c1",
+        files=tuple(
+            DeployedFile(path=path, text=text) for path, text in files.items()
+        ),
+    )
+
+
+@pytest.mark.model(
+    "Binding",
+    "A binding that carries standards.toml and a file the server makes "
+    "from it is refused.",
+)
+@pytest.mark.parametrize("name", ["profiles.toml", "pace-layers.toml"])
+def test_a_file_beside_the_standards_is_refused(name: str) -> None:
+    with pytest.raises(
+        PolicyDeploymentError, match=f"the server makes {name}"
+    ):
+        ParsedPolicyDeploymentCheck().check(beside_standards(name))
