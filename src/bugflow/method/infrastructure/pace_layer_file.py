@@ -20,11 +20,17 @@ The shape is two tables::
 
     [layer.weekly]
     cadence = "weekly"
-    processes = ["security-stocktake"]
+    processes = ["security-stocktake", "review-documents"]
+
+    [process.review-documents]
+    subject = "range"
+    gnome = "repository"
 
 ``reviewer`` names a reviewer dispatched at a worktree; ``judges`` says
 the judge reads the same subject in the evaluation itself. A process
-may have either, both or neither.
+may have either, both or neither. ``gnome`` names a gnome in place of
+a reviewer: the server writes the brief from the gnome's doctrine and
+policies, and dispatches it on a layer a clock fires.
 
 A key neither table defines is refused rather than ignored, so a layer
 that tried to name a repository fails here and says so: a layer holds
@@ -49,7 +55,9 @@ from bugflow.shared.infrastructure.toml_validation import require
 
 _require = functools.partial(require, error=PaceLayerTopologyError)
 
-_PROCESS_KEYS = frozenset({"subject", "reviewer", "usd", "turns", "judges"})
+_PROCESS_KEYS = frozenset(
+    {"subject", "reviewer", "gnome", "usd", "turns", "judges"}
+)
 _LAYER_KEYS = frozenset({"cadence", "processes", "default_boundary"})
 _TABLES = frozenset({"process", "layer"})
 
@@ -157,8 +165,9 @@ def _process(path: Path, name: str, table: dict[str, object]) -> Process:
     judges = (
         _require(path, table, "judges", bool) if "judges" in table else False
     )
+    gnome = _require(path, table, "gnome", str) if "gnome" in table else None
     return _refusing(
-        path, lambda: process(name, subject, reviewer, worth, judges)
+        path, lambda: process(name, subject, reviewer, worth, judges, gnome)
     )
 
 

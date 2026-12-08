@@ -9,7 +9,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from bugflow.apps.worker.reviewers import (
+    briefed,
     dispatchable,
+    gnomes_anywhere,
     policy_summaries,
     processes_on,
     reviewers_anywhere,
@@ -237,5 +239,53 @@ def test_a_process_with_no_reviewer_runs_where_any_gnome_judges() -> None:
 def test_a_reviewer_no_process_names_is_not_dispatched() -> None:
     assert (
         reviewers_for(["security"], judging("security"), {}, "github", "o/r")
+        == []
+    )
+
+
+PERIODIC = process(
+    "review-documents",
+    "range",
+    worth=Budget(usd=2.0, turns=40.0),
+    gnome="repository",
+)
+WEEKLY = layer(
+    "weekly", "weekly", ["review-documents"], {"review-documents": PERIODIC}
+)
+
+
+def test_a_process_naming_a_gnome_dispatches_the_brief_written_from_it() -> (
+    None
+):
+    held = briefed(WEEKLY, lambda gnome: f"the brief of {gnome}", "weekly")
+    assert set(held) == {"repository"}
+    assert held["repository"].instructions == "the brief of repository"
+    assert held["repository"].worth == Budget(usd=2.0, turns=40.0)
+    assert held["repository"].layer == "weekly"
+    assert gnomes_anywhere({"weekly": WEEKLY}) == frozenset({"repository"})
+    assert reviewers_anywhere({"weekly": WEEKLY}) == frozenset()
+
+
+def test_a_gnomes_review_runs_where_that_gnome_judges() -> None:
+    settings = SettledProcesses(
+        InMemoryGnomeSettings(
+            GnomeSetting(
+                forge="github",
+                repo="o/r",
+                gnome="repository",
+                behaviour="observe",
+            )
+        ),
+        {"review-documents": PERIODIC.dispatched},
+    )
+    named = processes_on(WEEKLY)
+    assert named == {"repository": "review-documents"}
+    assert reviewers_for(["repository"], settings, named, "github", "o/r") == [
+        "repository"
+    ]
+    assert (
+        reviewers_for(
+            ["repository"], judging("security"), named, "github", "o/r"
+        )
         == []
     )

@@ -5,11 +5,16 @@ from dataclasses import replace
 
 import pytest
 
-from bugflow.apps.shared.policies import reviewers_in_force, tenants_in_force
+from bugflow.apps.shared.policies import (
+    deployed_reviewers,
+    reviewers_in_force,
+    tenants_in_force,
+)
 from bugflow.method.domain.errors import (
     PolicyDeploymentError,
     ReviewAgentError,
 )
+from bugflow.method.domain.models.periodic_brief import OPENING
 from bugflow.method.domain.models.policy_deployment import (
     DeployedFile,
     PolicyDeployment,
@@ -157,3 +162,38 @@ def test_a_gnome_two_tenants_hold_is_named_for_each() -> None:
     assert everyone.tenants_of("prose") == ("brand", "default")
     assert everyone.tenants_of("site") == ()
     assert set(everyone.gnomes) == {"prose", "brand/prose"}
+
+
+PERIODIC_TOPOLOGY = """\
+[process.review-documents]
+subject = "range"
+gnome = "prose"
+
+[layer.weekly]
+cadence = "weekly"
+processes = ["review-documents"]
+"""
+
+
+def test_the_reviewers_in_force_write_a_gnomes_periodic_brief() -> None:
+    held = deployed_reviewers(
+        PolicyDeployment(
+            repository="example-org/pull-request-policies",
+            commit="c1",
+            files=tuple(
+                DeployedFile(path=path, text=text)
+                for path, text in (
+                    READ
+                    | {
+                        "pace-layers.toml": PERIODIC_TOPOLOGY,
+                        "prose/periodic.md": "Read docs/ only.\n",
+                    }
+                ).items()
+            ),
+        ),
+        checks=(),
+    )
+    brief = held.brief_of("prose")
+    assert brief.startswith(OPENING)
+    assert "Read docs/ only." in brief
+    assert "## P-01: The description says what changed" in brief

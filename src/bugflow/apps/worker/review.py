@@ -93,9 +93,11 @@ from bugflow.apps.worker.reviewer_judges import (
 )
 from bugflow.apps.worker.reviewers import (
     ReviewerSettings,
+    briefed,
     clause_sites,
     corpus_of,
     dispatchable,
+    gnomes_anywhere,
     policy_summaries,
     processes_on,
     reviewers_anywhere,
@@ -295,6 +297,7 @@ def reviewing_from_environment(
     held: Collection[str],
     served: Collection[str] | None = None,
     agent: DelegatedWorkService | None = None,
+    briefed: bool = False,
 ) -> tuple[dict[str, ReviewerSettings], DelegatedWorkService | None]:
     """Return the reviewers a delivery dispatches and the runner they
     are dispatched to, or no reviewer and no runner.
@@ -308,6 +311,8 @@ def reviewing_from_environment(
     what comes back. ``served`` is every reviewer any layer holds, which
     decides whether a runner is needed at all. They differ if the
     topology puts a reviewer on a clock and not on a delivery.
+    ``briefed`` says a process on some layer names a gnome, whose brief
+    needs a runner though no reviewer names one.
 
     Short of what the runner needs, there is no runner and nothing is
     dispatched: the label stays in progress for the reviewers that
@@ -320,7 +325,7 @@ def reviewing_from_environment(
     """
     runner = agent.runner if agent else environ.get("REVIEW_RUNNER", "")
     served = held if served is None else served
-    if not runner or not dispatchable(agents, runner, served):
+    if not runner or not (briefed or dispatchable(agents, runner, served)):
         return {}, None
     dispatch = dispatchable(agents, runner, held)
     if agent is not None:
@@ -376,6 +381,7 @@ def activities_from_environment(
         # needs a runner at all.
         reviewers_anywhere(layers),
         agent,
+        briefed=bool(gnomes_anywhere(layers)),
     )
     forge = forge or forge_from_environment(environ)
     objects = object_store_from_environment(environ)
@@ -422,6 +428,8 @@ def activities_from_environment(
         # dispatches what its own layer holds. By the runner that was
         # named, whether or not it could be built, so that a reviewer
         # that cannot be started is still named at startup.
+        # A process naming a gnome is dispatched with the brief the
+        # server writes from the gnome.
         by_layer={
             name: dispatchable(
                 agents,
@@ -430,6 +438,7 @@ def activities_from_environment(
                 layer=name,
                 worth=worth_on(layer),
             )
+            | briefed(layer, reviewers.brief_of, name)
             for name, layer in layers.items()
             if layer.cadence.on_a_clock
         },
@@ -440,7 +449,7 @@ def activities_from_environment(
         dispatched=SettledProcesses(
             settings,
             {
-                process.name: process.reviewer
+                process.name: process.dispatched
                 for layer in layers.values()
                 for process in layer.processes
             },

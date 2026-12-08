@@ -25,6 +25,8 @@ and the gnomes it pins.
     pr-comment-editor/examples/*.md   binding: comments the editor is shown, each
                                       good or bad, with why
     <reviewer>/manifest.md            gnome: the reviewer's id, subjects, policies, checks
+    <reviewer>/periodic.md            gnome: what a periodic review naming the gnome
+                                      is told after the opening of its brief; optional
     <reviewer>/doctrine/*.md          gnome: the doctrine, read in filename order
     <reviewer>/policies/*.md          gnome: one policy each
     <reviewer>/cases/<ID>/*.md        gnome: the cases of policy <ID>; not sent
@@ -47,8 +49,8 @@ gnome's format tests compare each copy with the original and fail if
 they differ.
 
 A server reads the two binding files, the glossary files, the editor's
-files and, of each reviewer, the manifest, the doctrine and the
-policies. A deployment holding a file of any other path is refused. `bugflow deploy-policies
+files and, of each reviewer, the manifest, `periodic.md`, the doctrine
+and the policies. A deployment holding a file of any other path is refused. `bugflow deploy-policies
 DIRECTORY` sends only the files a server reads, so a repository holds
 its cases, scripts, skill instructions, notes and pipeline beside them.
 
@@ -261,6 +263,31 @@ on it when the repository declares none: a settling window, such as
 `60s`, for a layer an event fires, and a phase, such as `"SUN 23:30"`,
 for one a clock fires. Without it, a watched repository with no
 boundary on the layer stops the worker.
+
+A process on a layer a clock fires may name a gnome in place of a
+reviewer, to review the whole repository by the gnome's doctrine:
+
+    [process.review-documents]
+    subject = "range"
+    gnome = "repository"
+    usd = 2.0
+    turns = 40
+
+    [layer.weekly]
+    cadence = "weekly"
+    processes = ["review-documents"]
+
+The server writes the review's brief: a fixed opening that says how to
+read the repository and how to report, the gnome's `periodic.md` if it
+has one, the gnome's doctrine, and the summary and instructions of each
+of its policies. It dispatches the brief to the runner the worker names
+(`REVIEW_RUNNER`), on each repository where the gnome is set above
+`off`. The binding holds no reviewer directory for it, and the gnome
+needs no setting of its own for it. A process that names a gnome reads
+a range, names no reviewer, and runs on a layer a clock fires; a gnome
+the deployment does not hold, or one with no doctrine, refuses the
+deployment. An allowance for the review names the gnome where it would
+name a reviewer.
 
 `profiles.toml` names sets of each reviewer's policies, one table for
 each profile under the reviewer's id:

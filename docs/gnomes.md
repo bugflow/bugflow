@@ -119,7 +119,11 @@ the policies and the cases, a garden never reads.
 - Which repositories it applies to, and by which of its policies. A
   binding's `profiles.toml` names sets of its policies, and the
   server's operator sets the gnome on each repository to one.
-- When a review runs. A binding's `pace-layers.toml` says that.
+- When a review runs. A binding's `pace-layers.toml` says that. A
+  process there may name the gnome to review a whole repository on a
+  clock; the server writes that review's brief from the gnome, and the
+  gnome's `periodic.md` adds what the brief needs beyond its doctrine
+  and policies, such as which paths a reader reads.
 - Whether findings are published, and whether a failure blocks a
   merge. The server's operator sets that for each repository.
 - What a review may spend. The operator declares that too.

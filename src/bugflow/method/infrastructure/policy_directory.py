@@ -1,8 +1,8 @@
 """Read a deployment from a directory laid out as a policy repository.
 
 Only the files a server reads are taken: each reviewer's manifest, its
-policies and its doctrine, the two files beside the reviewers, the
-words documents under ``glossary/``, and the editor's
+``periodic.md``, its policies and its doctrine, the two files beside
+the reviewers, the words documents under ``glossary/``, and the editor's
 ``pr-comment-editor.md`` and ``pr-comment-editor/examples/``. A
 reviewer's policies and doctrine are in its ``policies`` and
 ``doctrine`` directories. Each of its skills
@@ -28,6 +28,7 @@ PATTERNS = (
     "profiles.toml",
     "*/manifest.md",
     "*/reviewer.md",
+    "*/periodic.md",
     "*/policies/*.md",
     "*/doctrine/*.md",
     "*/skills/*/references/policies/*.md",
