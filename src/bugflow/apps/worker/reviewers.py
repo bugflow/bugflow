@@ -8,7 +8,13 @@ not know where a reviewer is kept.
 """
 
 import hashlib
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -436,11 +442,14 @@ def processes_on(layer: PaceLayer) -> dict[str, str]:
     """Return which process names each of a layer's reviewers.
 
     A repository declares the processes it dispatches and a fan-out
-    names reviewers, so something has to hold the two together. Two
+    names reviewers, so something has to hold the two together. A
+    process naming a gnome is held under the gnome. Two
     layers may run the same reviewer under different processes, which
     is why this is per layer.
     """
-    return {one.reviewer: one.name for one in layer.processes if one.reviewer}
+    return {
+        one.dispatched: one.name for one in layer.processes if one.dispatched
+    }
 
 
 def worth_on(layer: PaceLayer) -> dict[str, Budget]:
@@ -451,7 +460,46 @@ def worth_on(layer: PaceLayer) -> dict[str, Budget]:
     allowed what the deployment bound and no more.
     """
     return {
-        one.reviewer: one.worth
+        one.dispatched: one.worth
         for one in layer.processes
-        if one.reviewer and one.worth
+        if one.dispatched and one.worth
+    }
+
+
+def gnomes_anywhere(layers: Mapping[str, PaceLayer]) -> frozenset[str]:
+    """Return every gnome a process on any layer reviews a range by.
+
+    A worker with any needs a runner, as one with a reviewer on a clock
+    does, though no reviewer names that runner.
+    """
+    return frozenset(
+        one.gnome
+        for layer in layers.values()
+        for one in layer.processes
+        if one.gnome
+    )
+
+
+def briefed(
+    layer: PaceLayer,
+    brief_of: Callable[[str], str],
+    name: str = "",
+) -> dict[str, ReviewerSettings]:
+    """Return a reviewer for each gnome a process of the layer names,
+    by the gnome's id, whose instructions are the brief ``brief_of``
+    writes from the gnome.
+
+    The gnome's own runner is the judge, which is not dispatched at a
+    checkout; the brief goes to whichever runner this worker has.
+    """
+    worth = worth_on(layer)
+    return {
+        one.gnome: ReviewerSettings(
+            agent_id=one.gnome,
+            instructions=brief_of(one.gnome),
+            worth=worth.get(one.gnome),
+            layer=name,
+        )
+        for one in layer.processes
+        if one.gnome
     }

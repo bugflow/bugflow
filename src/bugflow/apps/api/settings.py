@@ -209,9 +209,9 @@ def _about(held: TenantsInForce) -> dict[str, GnomeAbout]:
             f"{process.name}, {_when(layer.cadence.name)}"
             for _, layer in sorted(held.layers_of(tenant).items())
             for process in layer.processes
-            if process.reviewer == gnome
+            if process.dispatched == gnome
             or (
-                process.reviewer is None
+                process.dispatched is None
                 and process.judges
                 and agent is not None
                 and agent.runner == JUDGE_RUNNER

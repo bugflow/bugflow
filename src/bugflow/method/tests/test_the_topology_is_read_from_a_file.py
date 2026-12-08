@@ -190,3 +190,51 @@ def test_a_file_that_declares_no_layer_is_still_refused(
 
     with pytest.raises(PaceLayerTopologyError, match="no layer is declared"):
         FilePaceLayerTopology(empty).layers()
+
+
+GNOME_PROCESS = DECLARED.replace(
+    '[process.architecture-stocktake]\nsubject = "range"\n',
+    '[process.architecture-stocktake]\nsubject = "range"\n'
+    'gnome = "repository"\n',
+)
+
+
+def test_a_process_on_a_clock_may_name_a_gnome(tmp_path: Path) -> None:
+    layers = read_topology(written(tmp_path, GNOME_PROCESS))
+    (held,) = layers["weekly"].processes
+    assert held.gnome == "repository"
+    assert held.reviewer is None
+    assert held.dispatched == "repository"
+
+
+@pytest.mark.parametrize(
+    ("text", "refusal"),
+    [
+        (
+            GNOME_PROCESS.replace(
+                'gnome = "repository"\n',
+                'gnome = "repository"\nreviewer = "security"\n',
+            ),
+            "names a reviewer and a gnome",
+        ),
+        (
+            GNOME_PROCESS.replace(
+                'subject = "range"\ngnome', 'subject = "pull request"\ngnome'
+            ),
+            "its subject is range",
+        ),
+        (
+            GNOME_PROCESS.replace(
+                'processes = ["evaluate-pull-request", "collect-at-close"]',
+                'processes = ["evaluate-pull-request", '
+                '"architecture-stocktake"]',
+            ),
+            "a gnome's review runs on a layer a clock fires",
+        ),
+    ],
+)
+def test_a_gnome_named_where_it_cannot_run_is_refused(
+    tmp_path: Path, text: str, refusal: str
+) -> None:
+    with pytest.raises(PaceLayerTopologyError, match=refusal):
+        read_topology(written(tmp_path, text))

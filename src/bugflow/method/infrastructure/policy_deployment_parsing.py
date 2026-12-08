@@ -57,6 +57,9 @@ GLOSSARY_SUFFIXES = (".md", ".txt", ".org")
 #: The directory the editor's examples are under, which is the editor's
 #: and no reviewer's.
 EDITORS = "pr-comment-editor"
+#: The file in a reviewer's directory that a periodic review naming its
+#: gnome puts after the opening of its brief. Optional.
+PERIODIC = "periodic.md"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -89,6 +92,9 @@ class ParsedDeployment:
     )
     #: The binding's editor, or None for a binding without one.
     editor: Editor | None = None
+    #: By agent id, for a reviewer that has one: the text of its
+    #: ``periodic.md``.
+    periodic: Mapping[str, str] = field(default_factory=dict)
 
 
 def _in_glossary(path: str) -> bool:
@@ -113,7 +119,8 @@ def _kind(path: str) -> tuple[str, str, str] | None:
     """Classify a path as (agent directory, kind, place), or None if the
     path is not one a server reads.
 
-    The kinds are "manifest", "policy" and "doctrine". The place is the
+    The kinds are "manifest", "periodic", "policy" and "doctrine". The
+    place is the
     directory that holds a policy's or a doctrine's directory: the
     agent's directory, or the ``references`` directory of one of its
     skills, which holds a copy. A manifest's place is the agent's
@@ -125,6 +132,8 @@ def _kind(path: str) -> tuple[str, str, str] | None:
         return None
     if len(parts) == 2 and parts[1] in MANIFESTS:
         return parts[0], "manifest", parts[0]
+    if len(parts) == 2 and parts[1] == PERIODIC:
+        return parts[0], "periodic", parts[0]
     if not parts[-1].endswith(".md"):
         return None
     if len(parts) == 6 and parts[1] == "skills" and parts[3] == "references":
@@ -232,6 +241,7 @@ def parse_deployment(
     }
     policy_texts: dict[str, list[str]] = {}
     doctrine_parts: dict[str, list[str]] = {}
+    periodic: dict[str, str] = {}
     originals = _originals(deployment, by_directory, problems)
     for one in deployment.files:
         kind = _kind(one.path)
@@ -240,6 +250,9 @@ def parse_deployment(
         owner = by_directory.get(kind[0])
         if owner is None:
             problems.append(f"{one.path}: {kind[0]}/{MANIFEST} is missing")
+            continue
+        if kind[1] == "periodic":
+            periodic[owner.agent_id] = one.text
             continue
         if kind[2] != originals.get(kind[0]):
             # A skill's copy of a file whose original is read.
@@ -275,6 +288,7 @@ def parse_deployment(
         unanswerable,
         problems,
     )
+    problems.extend(_unbriefed(layers, agents, doctrine_parts))
     if problems:
         raise PolicyDeploymentError("; ".join(problems))
     # deployment.files is in path order, so each agent's policy texts
@@ -301,7 +315,39 @@ def parse_deployment(
         glossary=glossary,
         profiles=profiles,
         editor=editor,
+        periodic=periodic,
     )
+
+
+def _unbriefed(
+    layers: Mapping[str, PaceLayer],
+    agents: Mapping[str, DomainSpecificReviewAgent],
+    doctrine: Mapping[str, list[str]],
+) -> list[str]:
+    """A problem for each process that names a gnome the deployment
+    holds no reviewer of, or one with no doctrine to write its brief
+    from."""
+    problems = []
+    named = sorted(
+        {
+            (process.name, process.gnome)
+            for layer in layers.values()
+            for process in layer.processes
+            if process.gnome is not None
+        }
+    )
+    for name, gnome in named:
+        if gnome not in agents:
+            problems.append(
+                f"{TOPOLOGY}: the process {name!r} names the gnome "
+                f"{gnome}, which the deployment does not hold"
+            )
+        elif gnome not in doctrine:
+            problems.append(
+                f"{TOPOLOGY}: the process {name!r} names the gnome "
+                f"{gnome}, which has no doctrine to write its brief from"
+            )
+    return problems
 
 
 def _editor(

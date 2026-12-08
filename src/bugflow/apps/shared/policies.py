@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from bugflow.method.domain.models.doctrine import Doctrine
 from bugflow.method.domain.models.editor import Editor
 from bugflow.method.domain.models.pace_layer import PaceLayer
+from bugflow.method.domain.models.periodic_brief import periodic_brief
 from bugflow.method.domain.models.policy_deployment import (
     DEFAULT_TENANT,
     PolicyDeployment,
@@ -73,6 +74,22 @@ class ReviewersInForce:
     #: Every reviewer the deployment holds, by id, before ``names``
     #: narrowed them.
     held: frozenset[str] = frozenset()
+    #: By reviewer id, for a reviewer that has one: its ``periodic.md``,
+    #: which a periodic review naming its gnome puts in its brief.
+    periodic: Mapping[str, str] = field(default_factory=dict)
+
+    def brief_of(self, gnome: str) -> str:
+        """The brief of a periodic review naming the gnome, written from
+        its doctrine, its policies and its ``periodic.md``.
+
+        Raises ``KeyError`` for a gnome these reviewers do not hold.
+        """
+        return periodic_brief(
+            gnome,
+            self.doctrine.get(gnome, Doctrine(text="")),
+            self.policies[gnome],
+            self.periodic.get(gnome),
+        )
 
     @property
     def tenant(self) -> str:
@@ -127,6 +144,11 @@ def deployed_reviewers(
             tenant=deployment.tenant,
         ),
         held=frozenset(parsed.agents),
+        periodic={
+            agent_id: parsed.periodic[agent_id]
+            for agent_id in agents
+            if agent_id in parsed.periodic
+        },
     )
 
 

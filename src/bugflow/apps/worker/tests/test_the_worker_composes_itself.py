@@ -283,6 +283,16 @@ def test_a_reviewer_held_only_by_a_clock_still_gets_its_runner() -> None:
     assert agent is not None
 
 
+def test_a_gnome_a_clock_reviews_by_gets_a_runner() -> None:
+    """A gnome's own runner is the judge, so no reviewer names the
+    runner its periodic review is dispatched to."""
+    reviewers, agent = reviewing_from_environment(
+        MANAGED, {}, frozenset(), frozenset(), briefed=True
+    )
+    assert reviewers == {}
+    assert agent is not None
+
+
 def test_a_reviewer_no_layer_holds_gets_no_runner() -> None:
     _, agent = reviewing_from_environment(
         MANAGED, managed_agents(), frozenset(), frozenset()

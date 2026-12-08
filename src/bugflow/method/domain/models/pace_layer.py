@@ -101,6 +101,19 @@ class Process:
     #: declaration rather than the topology's, so nothing here lists
     #: them: a layer would drift from the rows that decide what runs.
     judges: bool = False
+    #: The gnome whose doctrine and policies this process reviews a
+    #: range by, in place of a reviewer. The server writes the brief from
+    #: the gnome and dispatches it to the runner it names, on each
+    #: repository where the gnome is set above ``off``. None for a
+    #: process that names a reviewer or none.
+    gnome: str | None = None
+
+    @property
+    def dispatched(self) -> str | None:
+        """Who a dispatch of this process is for, and whose setting on a
+        repository decides whether it runs there: the reviewer it names,
+        or the gnome, or None for a process that dispatches nothing."""
+        return self.reviewer or self.gnome
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -154,13 +167,21 @@ def process(
     reviewer: str | None = None,
     worth: Budget | None = None,
     judges: bool = False,
+    gnome: str | None = None,
 ) -> Process:
     """A process reading that subject, or a ValueError naming those
-    defined."""
+    defined. A process may name a reviewer or a gnome, not both, and one
+    that names a gnome reads a range."""
     if subject not in SUBJECTS:
         raise ValueError(
             f"{name}: {subject!r} is not a subject; "
             f"defined: {', '.join(SUBJECTS)}"
+        )
+    if reviewer is not None and gnome is not None:
+        raise ValueError(f"{name}: names a reviewer and a gnome; name one")
+    if gnome is not None and subject != "range":
+        raise ValueError(
+            f"{name}: names a gnome, so its subject is range, not {subject!r}"
         )
     return Process(
         name=name,
@@ -168,6 +189,7 @@ def process(
         reviewer=reviewer,
         worth=worth,
         judges=judges,
+        gnome=gnome,
     )
 
 
@@ -183,7 +205,8 @@ def layer(
     A process it names that nobody declared, and a layer holding none,
     are both a ValueError: a schedule that fires and runs nothing costs
     what a run costs and reports nothing. So is a default boundary its
-    cadence cannot take.
+    cadence cannot take, and a process naming a gnome on a layer no
+    clock fires.
     """
     held = sorted(set(process_names))
     if not held:
@@ -195,6 +218,12 @@ def layer(
             f"which no process declares; declared: {', '.join(declared)}"
         )
     found = cadence(cadence_name)
+    periodic = [one for one in held if declared[one].gnome is not None]
+    if periodic and not found.on_a_clock:
+        raise ValueError(
+            f"the layer {name!r} holds {', '.join(periodic)}, which names a "
+            "gnome, and a gnome's review runs on a layer a clock fires"
+        )
     if default_boundary is not None:
         try:
             check_boundary(found, default_boundary)
