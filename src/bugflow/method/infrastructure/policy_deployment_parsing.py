@@ -599,28 +599,12 @@ def _profiles(
 
 
 def refuse_retired(deployment: PolicyDeployment) -> None:
-    """Refuse a new deployment that carries a file ADR 008 retires, or
-    beside ``standards.toml`` a file the server makes from it (ADR
-    013). A deployment in force that carries one is still read."""
+    """Refuse a new deployment that carries a file ADR 008 retires."""
     if deployment.text_of(DECLARATIONS) is not None:
         raise PolicyDeploymentError(
             f"{DECLARATIONS} is retired by ADR 008: a binding names its "
             f"profiles in {PROFILES}, and an operator sets each gnome on "
             "each repository"
-        )
-    if deployment.text_of(STANDARDS) is None:
-        return
-    made = [
-        name
-        for name in (PROFILES, TOPOLOGY)
-        if deployment.text_of(name) is not None
-    ]
-    if made:
-        raise PolicyDeploymentError(
-            f"the server makes {' and '.join(made)} from {STANDARDS} "
-            "(ADR 013); leave "
-            + ("it" if len(made) == 1 else "them")
-            + " out of the binding"
         )
 
 
