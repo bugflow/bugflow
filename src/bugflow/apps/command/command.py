@@ -25,6 +25,7 @@ Its subcommands include::
     bugflow set REPOSITORY GNOME BEHAVIOUR [--profile PROFILE]
         [--tenant TENANT]
     bugflow settings [REPOSITORY]
+    bugflow standards [BINDING_DIR] [--check]
     bugflow webhooks
     bugflow worker
 
@@ -133,6 +134,18 @@ Exit status: 0 if every case was answered rightly in every run. 1 if
 one was not. 2 if the gnome cannot be read, a setting is missing, or
 the model did not answer.
 
+``standards`` reads a binding's ``standards.toml``, which says what
+each repository is held to (ADR 013), writes ``profiles.toml`` and
+``pace-layers.toml`` beside it, and prints the ``set``, ``allow`` and
+``declare`` commands that make the database agree with it. It changes
+no database itself. With ``--check`` it writes nothing and says
+whether the two files are what the standards make.
+
+Exit status: 0 if the files were written, or with ``--check`` are as
+they would be. 1 with ``--check`` if one differs. 2 if
+``standards.toml`` cannot be read or names what the binding does not
+hold.
+
 ``migrate`` brings the database named by ``DATABASE_URL`` up to date by
 running the scripts it has not run: the package's, and those in the
 directories ``DATABASE_SCRIPTS`` names, a deployment's own branch. With
@@ -212,6 +225,7 @@ from bugflow.apps.command.declaring import (
 from bugflow.apps.command.repository_origins import apply_mapping, inventory
 from bugflow.apps.command.reproducing import run_reproduce
 from bugflow.apps.command.setting import run_set, run_settings
+from bugflow.apps.command.standards import run_standards
 from bugflow.apps.command.trying import run_try
 from bugflow.apps.command.webhooks import (
     HookSettings,
@@ -423,6 +437,26 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="DIR",
         help="a binding's glossary directory, for a policy that reads it",
+    )
+    standards = commands.add_parser(
+        "standards",
+        help="write a binding's profiles.toml and pace-layers.toml from "
+        "its standards.toml, and print the set, allow and declare "
+        "commands that make the database agree with it",
+    )
+    standards.add_argument(
+        "binding",
+        type=Path,
+        nargs="?",
+        default=Path("."),
+        metavar="BINDING_DIR",
+        help="the binding's directory (default: the current one)",
+    )
+    standards.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing, and exit 1 if either file differs from what "
+        "the standards make",
     )
     poll = commands.add_parser(
         "poll",
@@ -742,6 +776,8 @@ def run(
         return run_try(
             args.gnome, args.policies, environ, args.runs, args.glossary
         )
+    if args.command == "standards":
+        return run_standards(args.binding, args.check)
     if args.command == "install-policies":
         return _install_policies(args, environ)
     if args.command == "poll":

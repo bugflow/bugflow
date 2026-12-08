@@ -18,6 +18,8 @@ and the gnomes it pins.
 
     pace-layers.toml                  binding: the processes and when they run
     profiles.toml                     binding: named sets of each reviewer's policies
+    standards.toml                    binding: what each repository is held to,
+                                      which writes the two files above
     glossary/**                       binding: the words documents it copies in,
                                       each a .md, .txt or .org file
     pr-comment-editor.md              binding: the instructions the editor of a
@@ -277,6 +279,37 @@ profile's name is lower case letters, digits and hyphens. Every reviewer
 has `default`: where the file does not name it, it holds every policy
 of the reviewer the server answers, so a binding with no `profiles.toml`
 has one profile for each reviewer.
+
+A binding may write both files from `standards.toml`, which records
+what each repository is held to, as the decision record "An adopter
+and an editor each change one file" (ADR 013) proposes:
+
+    [gnome.repository]
+    leave_out = ["CN-11"]
+
+    [repository."example/handbook"]
+    gnomes = ["pull-request", "repository"]
+    strictness = "advise"
+    leave_out = ["SC-02"]
+    spend_per_pull_request = "0.50 USD"
+
+    [periodic.security-stocktake]
+    reviewer = "security"
+    repositories = ["example/handbook"]
+    every = "weekly"
+    at = "SUN 23:30"
+    spend = "2 USD"
+
+`bugflow standards` reads it, writes `profiles.toml` and
+`pace-layers.toml`, and prints the `bugflow set`, `bugflow allow` and
+`bugflow declare` commands that make the database agree with it. A
+gnome's `leave_out` takes policies out of its `default` profile. A
+repository's `leave_out` makes a profile named for what it leaves out,
+such as `without-sc-02`. `bugflow standards --check` exits 1 when
+either file differs from what the standards make, for a binding's
+pipeline to run. The server does not read `standards.toml` yet, and
+the decision record leaves open whether the file belongs in the
+binding or in each repository it judges.
 
 Which repositories a gnome judges is not the binding's: the server's
 operator sets each gnome on each repository to a behaviour and one of
