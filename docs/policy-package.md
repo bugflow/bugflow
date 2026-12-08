@@ -167,6 +167,28 @@ line above. Nothing below the calibration line reaches the model, so a
 measurement written down does not change the fingerprint it was taken
 under.
 
+A policy may give no instructions: the line of three dashes is followed
+by the calibration line, with nothing but blank lines between them.
+
+    policy_id: ED-07
+    subject: description
+    summary: The description is written plainly
+    evidence: description
+    clause: VOICE-21 em dashes
+    clause: VOICE-24 slop vocabulary
+    ---
+    === calibration
+    Not measured.
+
+The server then writes its instructions from the clauses it lists: an
+opening that says what the evidence is, the list of the clauses, the
+rules every judge follows, and each clause's notes for the judge and
+grade from the doctrine, below. A clause the doctrine does not hold, or
+a graded policy's clause with no `Grade` line, refuses the deployment.
+The fingerprint hashes the written instructions, so a changed note
+changes it. A policy that gives instructions of its own is read and
+hashed as it is written.
+
 ## Subjects
 
 A subject names the evidence a policy reads, as `KIND/PART`. A server
@@ -207,6 +229,22 @@ one document. It shows the model that document, then the policy's
 instructions, then the evidence. The model answers with findings. Each
 finding is a quote from the evidence and the id of the clause the quote
 breaks. A policy may only cite the clauses listed in its header.
+
+A clause may carry notes for the judge, in a paragraph after it and
+before the next clause:
+
+    **VOICE-21. Em dashes.** Use a colon, a comma or a full stop.
+
+    Grade: warn.
+    Not judged: an em dash inside a quotation or a code span.
+
+Each line of the paragraph opens with `Grade:`, `Not judged:`,
+`Complies:` or `Breaks:`; a line that opens with none of them continues
+the note above it. `Grade` is `warn` or `fail`, the grade a violation of
+the clause carries. The other notes say what the clause does not cover,
+what complies with it and what breaks it. A policy that gives no
+instructions is given these notes. A finding quotes the clause's own
+paragraph, without its notes.
 
 In a garden, the skill shows the same document to the agent that is
 writing or tidying. The writer and the judge use the same rules.

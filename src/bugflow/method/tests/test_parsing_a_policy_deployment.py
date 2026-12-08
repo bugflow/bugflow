@@ -411,3 +411,53 @@ def test_every_editor_problem_is_reported_at_once() -> None:
         parse_deployment(deployment(files))
     assert "model class is one of" in str(refused.value)
     assert "good-01-one-fix.md: no --- line" in str(refused.value)
+
+
+#: A policy that gives no instructions, and the doctrine it is written
+#: from.
+UNWRITTEN = POLICY.replace(
+    "Judge whether the description says what changed.\n", ""
+)
+GRADED_DOCTRINE = DOCTRINE + "\nGrade: fail.\nBreaks: a description of how.\n"
+
+
+def test_a_policy_that_gives_no_instructions_is_written_from_its_clauses() -> (
+    None
+):
+    files = READ | {
+        f"{REFERENCES}/policies/P-01-example.md": UNWRITTEN,
+        f"{REFERENCES}/doctrine/01-voice.md": GRADED_DOCTRINE,
+    }
+    parsed = parse_deployment(deployment(files))
+    instructions = parsed.policies["prose"]["P-01"].instructions
+    assert "- EX-1: the description says what changed" in instructions
+    assert "- Breaks: a description of how." in instructions
+    assert instructions in parsed.policy_sources["prose"]
+    reworded = parse_deployment(
+        deployment(
+            files
+            | {
+                f"{REFERENCES}/doctrine/01-voice.md": GRADED_DOCTRINE.replace(
+                    "how", "the method"
+                )
+            }
+        )
+    )
+    assert reworded.policy_sources["prose"] != parsed.policy_sources["prose"]
+
+
+def test_a_policy_with_its_own_instructions_is_hashed_as_written() -> None:
+    parsed = parse_deployment(deployment(READ))
+    assert (
+        parsed.policy_sources["prose"]
+        == POLICY.partition("\n=== calibration\n")[0]
+    )
+
+
+def test_a_clause_with_no_grade_refuses_the_deployment() -> None:
+    files = READ | {f"{REFERENCES}/policies/P-01-example.md": UNWRITTEN}
+    with pytest.raises(
+        PolicyDeploymentError,
+        match=f"{REFERENCES}/policies/P-01-example.md: EX-1 has no Grade",
+    ):
+        parse_deployment(deployment(files))
