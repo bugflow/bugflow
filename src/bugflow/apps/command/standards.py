@@ -518,9 +518,9 @@ def _commands(
                     PULL_REQUEST_LAYER,
                     "--usd",
                     _figure(repository.spend),
+                    "--no-turn-limit",
                 ]
             )
-    defaults = _boundaries(standards)
     declared: dict[tuple[str, str], tuple[str, str]] = {}
     for periodic in standards.periodic:
         for name in _read_by(standards, periodic):
@@ -547,6 +547,7 @@ def _commands(
                         periodic.gnome or periodic.reviewer,
                         "--usd",
                         _figure(periodic.spend),
+                        "--no-turn-limit",
                         "--per",
                         periodic.every,
                     ]
@@ -560,8 +561,10 @@ def _commands(
                     f"layer, {periodic.every}, which has one boundary for "
                     "each repository"
                 )
-            declared[key] = (periodic.name, periodic.at)
-            if periodic.at != defaults[periodic.every]:
+            # The server counts a period from a boundary only a
+            # declaration or its own cadence gives, not from the
+            # layer's default, so each repository declares its own.
+            if key not in declared:
                 yield shlex.join(
                     [
                         "bugflow",
@@ -573,6 +576,7 @@ def _commands(
                         periodic.at,
                     ]
                 )
+            declared[key] = (periodic.name, periodic.at)
 
 
 def _read_by(standards: Standards, periodic: Periodic) -> tuple[str, ...]:
