@@ -167,7 +167,35 @@ recorded measurement does not change what was measured.
 A model's answers vary between runs, so run each measurement twice,
 and change one thing between two measurements.
 
-This repository has no command that runs a calibration.
+`bugflow try GNOME_DIR` runs the calibration on your machine, with
+the gnome's files as they stand:
+
+    bugflow try ../pr-gnome ED-01
+    bugflow try ../pr-gnome
+
+Named, it tries those policies. Unnamed, it tries the policies your
+branch changed: those whose file or cases differ from where the branch
+left the default branch, and those that list a clause whose paragraph
+differs there. It puts each case to the model twice (`--runs` changes
+that), and runs a policy a check answers through the check, once. It
+prints the counts of each run, in the words the notes use, each case a
+run answered wrongly, and the last line of the policy's notes beside
+them:
+
+    ED-01: 12 clean and 13 seeded cases, 2 runs, answered by a-model
+      run 1: 12 of 12 clean, 12 of 13 seeded, 1 grade wrong
+      run 2: 12 of 12 clean, 13 of 13 seeded
+      wrong:
+        seeded-04-hedging, run 1: expected VOICE-10, reported nothing
+      last recorded: - 2026-09-19, a-model, two runs: ...
+
+It calls the model through a LiteLLM proxy, read from the settings the
+worker reads: `LITELLM_MASTER_KEY`, `JUDGE_URL`, `JUDGE_MODEL` and the
+model classes'. A policy that reads `document/glossary` is shown the
+glossary under `--glossary DIR`, if given. A policy that reads a whole
+scope is not tried, since no pull request judge reads one. The
+command records nothing: write the counts in the notes yourself. It
+exits 1 when a case was answered wrongly.
 
 Before a disputed finding becomes a case, `bugflow reproduce
 EXCHANGE_ID` on the server asks whether the model would say it again.

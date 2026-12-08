@@ -17,6 +17,7 @@ Its subcommands include::
     bugflow migrate [--check]
     bugflow repository-origins [--apply MAPPINGS.json]
     bugflow reproduce EXCHANGE_ID
+    bugflow try GNOME_DIR [POLICY_ID ...] [--runs N] [--glossary DIR]
     bugflow poll [--once]
     bugflow prune-webhooks OLD_INGRESS_URL [--dry-run]
     bugflow revoke [REPOSITORY] [--layer LAYER] [--agent REVIEWER]
@@ -121,6 +122,17 @@ Exit status: 0 if the model reported the same violations. 1 if it did
 not. 2 if a setting is missing, no exchange has the id, or the model
 did not answer.
 
+``try`` runs each case of a gnome's policies through the judge, as the
+gnome in GNOME_DIR stands, and prints the cases each run answered
+wrongly beside the measurement last written in the policy's
+calibration notes. Without POLICY_ID it tries the policies the branch
+changed since it left the default branch. It reads the model's
+settings as the worker does, and needs no database.
+
+Exit status: 0 if every case was answered rightly in every run. 1 if
+one was not. 2 if the gnome cannot be read, a setting is missing, or
+the model did not answer.
+
 ``migrate`` brings the database named by ``DATABASE_URL`` up to date by
 running the scripts it has not run: the package's, and those in the
 directories ``DATABASE_SCRIPTS`` names, a deployment's own branch. With
@@ -200,6 +212,7 @@ from bugflow.apps.command.declaring import (
 from bugflow.apps.command.repository_origins import apply_mapping, inventory
 from bugflow.apps.command.reproducing import run_reproduce
 from bugflow.apps.command.setting import run_set, run_settings
+from bugflow.apps.command.trying import run_try
 from bugflow.apps.command.webhooks import (
     HookSettings,
     PruneSettings,
@@ -385,6 +398,31 @@ def _parser() -> argparse.ArgumentParser:
     )
     reproduce.add_argument(
         "exchange_id", help="the exchange a judged finding names"
+    )
+    trying = commands.add_parser(
+        "try",
+        help="run a gnome's policies over their cases and print the cases "
+        "the judge answered wrongly, for calibration (calls the judge's "
+        "model for each case and run)",
+    )
+    trying.add_argument("gnome", type=Path, metavar="GNOME_DIR")
+    trying.add_argument(
+        "policies",
+        nargs="*",
+        metavar="POLICY_ID",
+        help="the policies to try; by default those the branch changed",
+    )
+    trying.add_argument(
+        "--runs",
+        type=int,
+        default=2,
+        help="how many times each case is put to the model (default 2)",
+    )
+    trying.add_argument(
+        "--glossary",
+        type=Path,
+        metavar="DIR",
+        help="a binding's glossary directory, for a policy that reads it",
     )
     poll = commands.add_parser(
         "poll",
@@ -700,6 +738,10 @@ def run(
         return _repository_origins(args.apply, environ)
     if args.command == "reproduce":
         return run_reproduce(args.exchange_id, environ)
+    if args.command == "try":
+        return run_try(
+            args.gnome, args.policies, environ, args.runs, args.glossary
+        )
     if args.command == "install-policies":
         return _install_policies(args, environ)
     if args.command == "poll":
