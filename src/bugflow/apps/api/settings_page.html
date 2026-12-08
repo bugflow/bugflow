@@ -85,6 +85,12 @@ function cell(repository, column) {
   state.className = "state";
   if (now.set_by) state.title = "set by " + now.set_by + " at " + now.set_at;
   box.append(state);
+  const file = element("span", "standards");
+  const differs = () => {
+    file.textContent = now.standards ? "standards.toml: " + now.standards : "";
+  };
+  differs();
+  box.append(file);
   const save = async () => {
     state.textContent = "…"; state.className = "state";
     const [owner, repo] = repository.name.split("/");
@@ -97,6 +103,7 @@ function cell(repository, column) {
           tenant: tenant });
       Object.assign(repository, updated);
       now = repository.gnomes[column] || now;
+      differs();
       state.textContent = "saved"; state.className = "state ok";
       say("");
     } catch (error) {

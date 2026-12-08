@@ -74,3 +74,6 @@ class DeployPoliciesResponse(BaseModel):
     #: The tenant's deployment in force after the call, or None for a
     #: tenant that has never been sent one, after a check.
     in_force: InForce | None
+    #: A line for each setting, allowance and boundary the deployment's
+    #: standards.toml changed when it was put in force (ADR 013).
+    applied: tuple[str, ...] = ()

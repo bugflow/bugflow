@@ -19,7 +19,7 @@ and the gnomes it pins.
     pace-layers.toml                  binding: the processes and when they run
     profiles.toml                     binding: named sets of each reviewer's policies
     standards.toml                    binding: what each repository is held to,
-                                      which writes the two files above
+                                      from which the server makes the two files above
     glossary/**                       binding: the words documents it copies in,
                                       each a .md, .txt or .org file
     pr-comment-editor.md              binding: the instructions the editor of a
@@ -345,9 +345,10 @@ has `default`: where the file does not name it, it holds every policy
 of the reviewer the server answers, so a binding with no `profiles.toml`
 has one profile for each reviewer.
 
-A binding may write both files from `standards.toml`, which records
-what each repository is held to, as the decision record "An adopter
-and an editor each change one file" (ADR 013) proposes:
+A binding may record instead in `standards.toml` what each repository
+is held to, as the decision record "An adopter and an editor each
+change one file" (ADR 013) proposes, and the server makes both files
+from it:
 
     [gnome.repository]
     leave_out = ["CN-11"]
@@ -370,25 +371,38 @@ and an editor each change one file" (ADR 013) proposes:
     every = "weekly"
     at = "SUN 23:30"
 
-`bugflow standards` reads it, writes `profiles.toml` and
-`pace-layers.toml`, and prints the `bugflow set`, `bugflow allow` and
-`bugflow declare` commands that make the database agree with it. A
-gnome's `leave_out` takes policies out of its `default` profile. A
+A gnome's `leave_out` takes policies out of its `default` profile. A
 repository's `leave_out` makes a profile named for what it leaves out,
 such as `without-sc-02`. A periodic review that names a gnome in
 place of a reviewer runs on each repository where that gnome is set
 above `off`, so it names no repositories and no strictness, and its
-`spend` is allowed on each of those repositories.
-`bugflow standards --check` exits 1 when
-either file differs from what the standards make, for a binding's
-pipeline to run. The server does not read `standards.toml` yet, and
-the decision record leaves open whether the file belongs in the
-binding or in each repository it judges.
+`spend` is allowed on each of those repositories, in dollars with no
+limit on turns. Each repository declares its own boundary on each
+clock layer that reads it.
 
-Which repositories a gnome judges is not the binding's: the server's
-operator sets each gnome on each repository to a behaviour and one of
-its profiles (ADR 008). A deployment that drops a profile a setting
-judges by is refused, as is one that gives a layer a cadence a
+When a deployment that carries `standards.toml` is put in force, the
+server applies what the file changed since the deployment it replaces.
+A setting, an allowance or a boundary the file adds or alters is
+written, and one it removes is switched off, revoked or withdrawn. The
+first deployment that carries the file applies all of it. A setting an
+operator makes on the settings page or with `bugflow set` stands until
+the file changes that repository, and the page shows the file's
+setting beside each that differs. `bugflow deploy-policies` prints a
+line for each change the server applied.
+
+A deployment that carries `standards.toml` needs neither of the other
+two files. One that carries either as well is refused if it differs
+from what the file makes. `bugflow standards` writes both files and
+prints the commands that would make the database agree, for a binding
+that still carries them; `bugflow standards --check` exits 1 when
+either differs. The decision record leaves open whether the file
+belongs in the binding or in each repository it judges.
+
+In a binding without `standards.toml`, which repositories a gnome
+judges is not the binding's: the server's operator sets each gnome on
+each repository to a behaviour and one of its profiles (ADR 008). A
+deployment that drops a profile a setting judges by is refused, unless
+its `standards.toml` moves that setting, as is one that gives a layer a cadence a
 boundary declared on it cannot take. `declarations.toml`, which named each
 repository's policies before, is refused.
 

@@ -19,6 +19,11 @@ one tenant's: a setting names its tenant (ADR 012), so two tenants may
 hold a reviewer of one id. The API's route and the command's
 ``install-policies`` run the same composition, so a deployment made on
 the host is checked and recorded as one a pipeline sends is.
+
+A deployment that carries ``standards.toml`` (ADR 013) is put in force,
+and then what the file changed is applied to the settings, allowances
+and boundaries. A setting or a boundary the file is about to change is
+not held against the deployment by the checks above.
 """
 
 import sys
@@ -28,6 +33,13 @@ from pathlib import Path
 from typing import TextIO
 
 from bugflow.apps.shared.journals import stamped_journal
+from bugflow.apps.shared.standards import (
+    NONE,
+    Changes,
+    StandardsApplier,
+    changes,
+    wanted_of,
+)
 from bugflow.method.domain.errors import (
     PolicyDeploymentConflictError,
     PolicyDeploymentError,
@@ -44,6 +56,7 @@ from bugflow.method.domain.repositories.policy_deployment import (
 )
 from bugflow.method.dtos.deploy_policies import (
     DeployPoliciesRequest,
+    DeployPoliciesResponse,
     PolicyFile,
 )
 from bugflow.method.infrastructure.policy_deployment_parsing import (
@@ -55,6 +68,7 @@ from bugflow.method.infrastructure.policy_directory import PolicyDirectory
 from bugflow.method.infrastructure.sqlalchemy_policy_deployments import (
     SqlAlchemyPolicyDeployments,
 )
+from bugflow.method.infrastructure.standards_file import STANDARDS
 from bugflow.method.usecases.deploy_policies import DeployPoliciesUseCase
 from bugflow.review.domain.services.gnome_settings import (
     GnomeSettingsService,
@@ -68,6 +82,9 @@ from bugflow.review.infrastructure.sqlalchemy_gnome_settings import (
 )
 from bugflow.review.infrastructure.sqlalchemy_layer_boundaries import (
     SqlAlchemyLayerBoundaries,
+)
+from bugflow.review.infrastructure.sqlalchemy_spend_bindings import (
+    SqlAlchemySpendBindings,
 )
 from bugflow.shared.infrastructure.system_clock import SystemClock
 
@@ -156,9 +173,27 @@ class SettledDeploymentCheck:
                 "boundary is declared on the name"
             )
 
+    def _pending(
+        self, deployment: PolicyDeployment, parsed: ParsedDeployment
+    ) -> Changes:
+        """What the deployment's standards.toml will change once it is
+        in force."""
+        if parsed.wanted is None:
+            return NONE
+        before = (
+            None
+            if self._deployments is None
+            else self._deployments.in_force(deployment.tenant)
+        )
+        try:
+            return changes(wanted_of(before, self._checks), parsed.wanted)
+        except ValueError as exc:
+            raise PolicyDeploymentError(f"standards.toml: {exc}") from exc
+
     def check(self, deployment: PolicyDeployment) -> None:
         refuse_retired(deployment)
         parsed = parse_deployment(deployment, self._checks, JUDGED_SUBJECTS)
+        pending = self._pending(deployment, parsed)
         self._refuse_a_layer_another_tenant_runs_otherwise(
             parsed, self._their_layers(deployment.tenant)
         )
@@ -166,7 +201,9 @@ class SettledDeploymentCheck:
             unfit = []
             for one in self._boundaries.declarations():
                 layer = parsed.layers.get(one.layer)
-                if layer is None:
+                if layer is None or (
+                    (one.forge, one.repo, one.layer) in pending.boundaries
+                ):
                     continue
                 try:
                     check_boundary(layer.cadence, one.boundary)
@@ -194,6 +231,7 @@ class SettledDeploymentCheck:
             if one.tenant == deployment.tenant
             and one.behaviour != "off"
             and one.profile not in parsed.profiles.get(one.gnome, {})
+            and (one.forge, one.repo, one.gnome) not in pending.settings
         )
         if dropped:
             raise PolicyDeploymentError(
@@ -218,10 +256,40 @@ def deployment_check(
 @dataclass(frozen=True)
 class Deploying:
     """What deploys: the use case, and where deployments are kept, which
-    answers what is in force."""
+    answers what is in force. Given ``standards``, ``execute`` applies
+    what a deployment's ``standards.toml`` changed once it is in force."""
 
     deploy: DeployPoliciesUseCase
     deployments: PolicyDeploymentRepository
+    standards: StandardsApplier | None = None
+    checks: Collection[str] = ()
+
+    def execute(
+        self, request: DeployPoliciesRequest
+    ) -> DeployPoliciesResponse:
+        """Deploy, then apply what the deployment's standards.toml
+        changed since the one it replaced. The answer lists what was
+        applied."""
+        before = self.deployments.in_force(request.tenant)
+        answered = self.deploy.execute(request)
+        if self.standards is None or answered.outcome != "deployed":
+            return answered
+        now = self.deployments.in_force(request.tenant)
+        if now is None:
+            return answered
+        changed = changes(
+            wanted_of(before, self.checks), wanted_of(now, self.checks)
+        )
+        if not changed:
+            return answered
+        profiles = parse_deployment(now, self.checks, JUDGED_SUBJECTS).profiles
+        applied = self.standards.apply(
+            changed,
+            request.tenant,
+            profiles,
+            f"{STANDARDS} at {now.repository}@{now.commit[:12]}",
+        )
+        return answered.model_copy(update={"applied": applied})
 
 
 def deploying_with(
@@ -229,6 +297,7 @@ def deploying_with(
     checks: Collection[str],
     settings: GnomeSettingsService | None = None,
     boundaries: LayerBoundariesService | None = None,
+    standards: StandardsApplier | None = None,
 ) -> Deploying:
     """Compose deploying over the stores given. For a test, or a program
     that holds the stores already. ``deployments`` records the facts of
@@ -240,6 +309,8 @@ def deploying_with(
             SystemClock(),
         ),
         deployments=deployments,
+        standards=standards,
+        checks=checks,
     )
 
 
@@ -248,13 +319,21 @@ def deploying_over(
 ) -> Deploying:
     """Compose deploying over the Postgres stores, the journal stamped
     with ``build``."""
+    journal = stamped_journal(database_url, build)
+    settings = SqlAlchemyGnomeSettings(database_url)
+    boundaries = SqlAlchemyLayerBoundaries(database_url)
     return deploying_with(
-        SqlAlchemyPolicyDeployments(
-            database_url, stamped_journal(database_url, build)
-        ),
+        SqlAlchemyPolicyDeployments(database_url, journal),
         checks,
-        SqlAlchemyGnomeSettings(database_url),
-        SqlAlchemyLayerBoundaries(database_url),
+        settings,
+        boundaries,
+        StandardsApplier(
+            settings,
+            SqlAlchemySpendBindings(database_url),
+            boundaries,
+            journal,
+            SystemClock(),
+        ),
     )
 
 
@@ -285,7 +364,7 @@ def run_install_policies(
         return 2
     read = PolicyDirectory(directory).read(repository, commit)
     try:
-        answered = deploying.deploy.execute(
+        answered = deploying.execute(
             DeployPoliciesRequest(
                 repository=repository,
                 commit=commit,
@@ -321,4 +400,6 @@ def run_install_policies(
     )
     for one in now.files:
         print(f"  {one.path}", file=out)
+    for line in answered.applied:
+        print(line, file=out)
     return 0

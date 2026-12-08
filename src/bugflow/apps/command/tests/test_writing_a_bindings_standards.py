@@ -13,8 +13,9 @@ from pathlib import Path
 import pytest
 
 from bugflow.apps.command.command import run
-from bugflow.apps.command.standards import profile_name, run_standards
+from bugflow.apps.command.standards import run_standards
 from bugflow.method.infrastructure.pace_layer_file import read_topology
+from bugflow.method.infrastructure.standards_file import profile_name
 
 PR_GNOME = """\
 agent_id: pull-request
@@ -137,18 +138,20 @@ def test_it_prints_the_commands_that_set_the_database(tmp_path: Path) -> None:
         "without-sc-02 --tenant docs-team",
         "bugflow set example/handbook repository gate --profile "
         "default --tenant docs-team",
-        "bugflow allow example/handbook --layer pull-request --usd 0.5 "
-        "--no-turn-limit",
         "bugflow set example/site pull-request advise --profile default "
         "--tenant docs-team",
-        "bugflow set example/handbook security advise --tenant docs-team",
+        "bugflow set example/handbook security advise --profile default "
+        "--tenant docs-team",
+        "bugflow set example/site security advise --profile default "
+        "--tenant docs-team",
+        "bugflow allow example/handbook --layer pull-request --usd 0.5 "
+        "--no-turn-limit",
         "bugflow allow example/handbook --layer weekly --agent security "
+        "--usd 2 --no-turn-limit --per weekly",
+        "bugflow allow example/site --layer weekly --agent security "
         "--usd 2 --no-turn-limit --per weekly",
         "bugflow declare example/handbook --layer weekly --boundary "
         "'SUN 23:30'",
-        "bugflow set example/site security advise --tenant docs-team",
-        "bugflow allow example/site --layer weekly --agent security "
-        "--usd 2 --no-turn-limit --per weekly",
         "bugflow declare example/site --layer weekly --boundary 'SUN 23:30'",
     ]
 

@@ -2,8 +2,9 @@
 (ADR 008).
 
 ``GET /api/settings`` lists every repository the server knows of, from
-its journal and from discovery, with what each gnome is set to there and
-whether it is private; each gnome's profiles, what it reads, the
+its journal and from discovery, with what each gnome is set to there,
+what the tenant's ``standards.toml`` gives it where that differs (ADR
+013), and whether it is private; each gnome's profiles, what it reads, the
 processes it runs, the policies its profiles name and whose it is; and
 each tenant's policy deployment in force, where the profiles are
 defined (ADR 011). Each gnome is keyed by its qualified name: its id
@@ -92,6 +93,10 @@ class GnomeState(BaseModel):
     profile: str
     set_by: str
     set_at: str | None
+    #: The behaviour and profile the tenant's standards.toml gives the
+    #: gnome here, as "advise default", where they differ from the
+    #: setting; None where they agree or the file says nothing.
+    standards: str | None = None
 
 
 class RepositoryState(BaseModel):
@@ -162,9 +167,21 @@ class SetGnomeBody(BaseModel):
     tenant: str | None = None
 
 
+def _differs(
+    held: GnomeSetting, standard: Mapping[str, tuple[str, str]]
+) -> str | None:
+    given = standard.get(held.qualified)
+    if given is None or given == (held.behaviour, held.profile):
+        return None
+    return " ".join(given)
+
+
 def _state(
-    one: KnownRepository, settings: Collection[GnomeSetting]
+    one: KnownRepository,
+    settings: Collection[GnomeSetting],
+    reviewers: TenantsInForce | None = None,
 ) -> RepositoryState:
+    standard = reviewers.standard(one.forge, one.name) if reviewers else {}
     return RepositoryState(
         forge=one.forge,
         name=one.name,
@@ -176,6 +193,7 @@ def _state(
                 profile=held.profile,
                 set_by=held.set_by,
                 set_at=held.set_at.isoformat() if held.set_at else None,
+                standards=_differs(held, standard),
             )
             for held in settings
             if (held.forge, held.repo) == (one.forge, one.name)
@@ -267,7 +285,9 @@ def settings_routes(
         reviewers = admin.reviewers()
         return SettingsState(
             profiles=_profiles(reviewers),
-            repositories=[_state(known[key], held) for key in sorted(known)],
+            repositories=[
+                _state(known[key], held, reviewers) for key in sorted(known)
+            ],
             gnomes=_about(reviewers),
             deployments=[
                 DeploymentState(
@@ -360,7 +380,9 @@ def settings_routes(
             ),
             KnownRepository(forge=forge, name=name),
         )
-        return _state(known, admin.settings.settings_of(forge, name))
+        return _state(
+            known, admin.settings.settings_of(forge, name), reviewers
+        )
 
     @app.get("/settings/config")
     def page_config() -> dict[str, Any]:

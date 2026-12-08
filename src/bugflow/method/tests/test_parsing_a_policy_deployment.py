@@ -461,3 +461,89 @@ def test_a_clause_with_no_grade_refuses_the_deployment() -> None:
         match=f"{REFERENCES}/policies/P-01-example.md: EX-1 has no Grade",
     ):
         parse_deployment(deployment(files))
+
+
+#: A binding's standards: the prose gnome advises on one repository, and
+#: a weekly review of it reads that repository.
+STANDARDS = """\
+[repository."example/handbook"]
+gnomes = ["prose"]
+strictness = "advise"
+leave_out = ["P-01"]
+spend_per_pull_request = "0.50 USD"
+
+[periodic.read-prose]
+gnome = "prose"
+every = "weekly"
+at = "SUN 23:30"
+spend = "2 USD"
+"""
+
+#: The binding of READ, which records its standards in standards.toml
+#: and carries neither file the server makes from it.
+STANDARD = {
+    path: text for path, text in READ.items() if path != "pace-layers.toml"
+} | {"standards.toml": STANDARDS}
+
+
+@pytest.mark.model(
+    "Binding",
+    "The server makes a binding's pace layers and profiles from its "
+    "standards.toml.",
+)
+def test_the_layers_and_profiles_are_made_from_the_standards() -> None:
+    parsed = parse_deployment(deployment(STANDARD))
+
+    assert sorted(parsed.layers) == ["pull-request", "weekly"]
+    assert parsed.layers["weekly"].default_boundary == "SUN 23:30"
+    assert parsed.profiles["prose"] == {
+        "default": ("P-01",),
+        "without-p-01": (),
+    }
+
+
+def test_the_standards_say_what_the_database_is_asked_to_hold() -> None:
+    wanted = parse_deployment(deployment(STANDARD)).wanted
+
+    assert wanted is not None
+    assert wanted.settings == {
+        ("example/handbook", "prose"): ("advise", "without-p-01")
+    }
+    assert [(one.layer, one.agent, one.usd) for one in wanted.allowances] == [
+        ("pull-request", "", 0.5),
+        ("weekly", "prose", 2.0),
+    ]
+    assert wanted.boundaries == {("example/handbook", "weekly"): "SUN 23:30"}
+
+
+def test_a_deployment_without_standards_asks_for_nothing() -> None:
+    assert parse_deployment(deployment(READ)).wanted is None
+
+
+def test_a_file_the_standards_make_is_refused_when_it_differs() -> None:
+    with pytest.raises(PolicyDeploymentError) as raised:
+        parse_deployment(deployment(STANDARD | {"pace-layers.toml": TOPOLOGY}))
+
+    assert "pace-layers.toml is not what standards.toml makes" in str(
+        raised.value
+    )
+
+
+def test_standards_for_another_tenant_are_refused() -> None:
+    files = STANDARD | {"standards.toml": 'tenant = "docs-team"\n' + STANDARDS}
+
+    with pytest.raises(PolicyDeploymentError) as raised:
+        parse_deployment(deployment(files))
+
+    assert "tenant is docs-team" in str(raised.value)
+
+
+def test_standards_that_name_a_gnome_the_binding_lacks_are_refused() -> None:
+    files = STANDARD | {
+        "standards.toml": STANDARDS.replace('["prose"]', '["security"]')
+    }
+
+    with pytest.raises(PolicyDeploymentError) as raised:
+        parse_deployment(deployment(files))
+
+    assert "names security" in str(raised.value)

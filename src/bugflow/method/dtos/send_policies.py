@@ -39,3 +39,5 @@ class SendPoliciesResponse(BaseModel):
     #: The deployment in force after the call, or None if the server has
     #: never been sent one.
     in_force: DeploymentInForce | None
+    #: What the deployment's standards.toml changed, a line each.
+    applied: tuple[str, ...] = ()

@@ -40,6 +40,13 @@ from bugflow.method.infrastructure.reviewer_packages import (
     DomainSpecificReviewAgent,
     parse_agent,
 )
+from bugflow.method.infrastructure.standards_file import (
+    STANDARDS,
+    StandardsError,
+    Wanted,
+    derive,
+    parse_standards,
+)
 
 #: The file beside the reviewers that declares the pace layers.
 TOPOLOGY = "pace-layers.toml"
@@ -99,6 +106,9 @@ class ParsedDeployment:
     #: By agent id, for a reviewer that has one: the text of its
     #: ``periodic.md``.
     periodic: Mapping[str, str] = field(default_factory=dict)
+    #: What the deployment's ``standards.toml`` asks the database to
+    #: hold, or None for a deployment without one.
+    wanted: Wanted | None = None
 
 
 def _in_glossary(path: str) -> bool:
@@ -206,16 +216,11 @@ def parse_deployment(
                     f"{', '.join(GLOSSARY_SUFFIXES)}"
                 )
             continue
-        if one.path == TOPOLOGY:
-            try:
-                layers = parse_topology(Path(one.path), one.text)
-            except ValueError as exc:
-                problems.append(str(exc))
+        if one.path in (TOPOLOGY, PROFILES, STANDARDS):
+            # Parsed after the manifests: standards.toml makes the
+            # other two from the policies each manifest lists.
             continue
         if one.path == DECLARATIONS:
-            continue
-        if one.path == PROFILES:
-            # Parsed after the policies, which it names.
             continue
         kind = _kind(one.path)
         if kind is None:
@@ -239,6 +244,12 @@ def parse_deployment(
             manifests[agent.agent_id] = one.text
 
     editor = _editor(editor_text, tuple(examples), problems)
+    topology, profiles_text, wanted = _made(deployment, agents, problems)
+    if topology is not None:
+        try:
+            layers = parse_topology(Path(TOPOLOGY), topology)
+        except ValueError as exc:
+            problems.append(str(exc))
 
     policies: dict[str, dict[str, PolicyText]] = {
         agent_id: {} for agent_id in agents
@@ -293,7 +304,7 @@ def parse_deployment(
 
     unanswerable = _unanswerable(agents, policies, subjects)
     profiles = _profiles(
-        deployment.text_of(PROFILES),
+        profiles_text,
         {
             agent_id: tuple(
                 policy_id
@@ -331,7 +342,50 @@ def parse_deployment(
         profiles=profiles,
         editor=editor,
         periodic=periodic,
+        wanted=wanted,
     )
+
+
+def _made(
+    deployment: PolicyDeployment,
+    agents: Mapping[str, DomainSpecificReviewAgent],
+    problems: list[str],
+) -> tuple[str | None, str | None, Wanted | None]:
+    """The text of the pace layers and of the profiles the deployment is
+    read with, and what its ``standards.toml`` asks the database to
+    hold. A deployment with ``standards.toml`` is read with what the
+    file makes; one that carries either file as well carries what the
+    file makes, or the difference is a problem. A deployment without
+    it is read with the two files it carries."""
+    topology = deployment.text_of(TOPOLOGY)
+    profiles = deployment.text_of(PROFILES)
+    source = deployment.text_of(STANDARDS)
+    if source is None:
+        return topology, profiles, None
+    try:
+        standards = parse_standards(source)
+        if standards.tenant and standards.tenant != deployment.tenant:
+            raise StandardsError(
+                f"{STANDARDS}: tenant is {standards.tenant}, and the "
+                f"deployment is sent for {deployment.tenant}"
+            )
+        derived = derive(
+            standards,
+            {agent_id: agent.policies for agent_id, agent in agents.items()},
+        )
+    except StandardsError as exc:
+        problems.append(str(exc))
+        return None, None, None
+    for name, carried, made in (
+        (TOPOLOGY, topology, derived.pace_layers),
+        (PROFILES, profiles, derived.profiles),
+    ):
+        if carried is not None and carried != made:
+            problems.append(
+                f"{name} is not what {STANDARDS} makes; leave it out, and "
+                "the server makes it"
+            )
+    return derived.pace_layers, derived.profiles, derived.wanted
 
 
 def _unbriefed(

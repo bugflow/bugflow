@@ -199,7 +199,7 @@ def policy_deployment_routes(
         """
         deployer_for(who, body.tenant)
         try:
-            return deploying.deploying.deploy.execute(
+            return deploying.deploying.execute(
                 DeployPoliciesRequest(
                     **body.model_dump(),
                     sent_by=f"{who.subject} through {who.client}",

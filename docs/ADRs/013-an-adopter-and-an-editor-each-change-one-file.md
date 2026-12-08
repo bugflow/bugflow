@@ -2,7 +2,12 @@
 
 ## Status
 
-Proposed, 2026-12-08.
+Proposed, 2026-12-08. Amended, 2026-12-09: the server reads
+`standards.toml` in a deployment, makes the profiles and the pace
+layers from it, and applies what the file changed since the deployment
+it replaces to the settings, the allowances and the boundaries. A
+deployment that carries the file and a hand-written `profiles.toml` or
+`pace-layers.toml` that differs from what the file makes is refused.
 
 ## Context
 
