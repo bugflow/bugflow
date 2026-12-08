@@ -7,8 +7,9 @@ declare`` commands that make the server's database agree with it. It
 reads each gnome's policies from the manifests in the binding, and
 changes no database itself.
 
-With ``--check`` it writes nothing, and says whether the two files on
-disk are the ones it would write.
+With ``--check`` it writes nothing, and says whether each of the two
+files the binding carries is the one it would write. A binding need not
+carry them: the server makes both from ``standards.toml``.
 """
 
 import shlex
@@ -131,11 +132,13 @@ def run_standards(
         return 2
     files = {PROFILES: derived.profiles, PACE_LAYERS: derived.pace_layers}
     if check:
+        # A binding need not carry the files, which the server makes
+        # from standards.toml; one it carries must be what it makes.
         stale = [
             name
             for name, text in files.items()
-            if not (directory / name).is_file()
-            or (directory / name).read_text() != text
+            if (directory / name).is_file()
+            and (directory / name).read_text() != text
         ]
         for name in stale:
             print(f"{name} is not what {STANDARDS} makes", file=err)
