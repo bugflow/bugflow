@@ -46,7 +46,7 @@ text = "A policy's header names its subject."
 
 [[requirement]]
 group = "Gnome"
-text = "A policy's header names its model class."
+text = "A policy's header names its model class, or its evidence gives one."
 
 [[requirement]]
 group = "Gnome"

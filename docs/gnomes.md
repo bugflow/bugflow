@@ -148,6 +148,12 @@ Add a file under `policies/`, add its id to the manifest's `policies`
 line, and add at least one clean case and one seeded case. A policy is
 judged on a server only after a binding declares it for a repository.
 
+The header needs the policy's id, its subject, its summary, its
+evidence and a `clause` line for each clause it judges. The class of
+model, the text a finding may quote and whether findings are graded
+come from the evidence, unless the header names them
+([the policy package](policy-package.md), "A policy file").
+
 ### Add a case
 
 A clean case is an example with nothing wrong, and a correct judge

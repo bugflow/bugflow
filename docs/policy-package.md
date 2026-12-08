@@ -137,6 +137,30 @@ policy's id.
 - `clause`: one clause the policy judges, its id and the name the policy
   gives it. It repeats.
 
+A header may leave out `model_class`, `quotable_name`, `graded` and
+`quotes_code`. Each then takes the value the policy's evidence gives
+it, below, and a header that names one overrides it. A checked
+policy's `model_class` is `none` whatever its evidence. The values are
+the ones most policies of each subject named before a header could
+leave them out.
+
+| Evidence | `model_class` | `quotable_name` | `graded` | `quotes_code` |
+|---|---|---|---|---|
+| `pull-request/description` | `medium` | title or description | `yes` | `no` |
+| `pull-request/scope` | `medium` | title, description, commit messages or file paths | `yes` | `no` |
+| `pull-request/commits` | `large` | commit summaries | `yes` | `no` |
+| `pull-request/patches` | `medium` | title, description, commit messages, file paths or patches | `yes` | `yes` |
+| `document/file` | `medium` | document | `yes` | `no` |
+| `document/glossary` | `large` | document | `yes` | `no` |
+| `scope/canon` | `large` | document | `yes` | `no` |
+
+A judge's fingerprint hashes the values in force. A header that leaves
+out a line naming the default gives the fingerprint it had with the
+line, if its fields are in the order of the example above: the server
+writes the line back after the field before it in that order before it
+hashes the text. A header in another order gives a new fingerprint
+once. A header that names every field is hashed as it is written.
+
 The instructions are given to the model after the doctrine. Lines are
 wrapped for reading; a line that does not open a list item continues the
 line above. Nothing below the calibration line reaches the model, so a
