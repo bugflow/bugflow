@@ -47,6 +47,75 @@ IMPLEMENTATIONS = ("judge", "check")
 CEILINGS = ("warn", "fail")
 
 
+#: The header fields a policy need not name, in the order a header
+#: names them. Each takes its value from ``HEADER_DEFAULTS``.
+DEFAULTED_FIELDS = ("model_class", "quotable_name", "graded", "quotes_code")
+
+_PULL_REQUEST_PARTS = "title, description, commit messages or file paths"
+
+#: What a policy's header gives each of ``DEFAULTED_FIELDS`` when it does
+#: not name it, by the subject its evidence names. The values are the
+#: ones most policies of that subject named before a header could leave
+#: them out. A checked policy's ``model_class`` is ``none`` whatever its
+#: subject.
+HEADER_DEFAULTS: Mapping[str, Mapping[str, str]] = {
+    "pull-request/description": {
+        "model_class": "medium",
+        "quotable_name": "title or description",
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+    "pull-request/scope": {
+        "model_class": "medium",
+        "quotable_name": _PULL_REQUEST_PARTS,
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+    "pull-request/commits": {
+        "model_class": "large",
+        "quotable_name": "commit summaries",
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+    "pull-request/patches": {
+        "model_class": "medium",
+        "quotable_name": (
+            "title, description, commit messages, file paths or patches"
+        ),
+        "graded": "yes",
+        "quotes_code": "yes",
+    },
+    "document/file": {
+        "model_class": "medium",
+        "quotable_name": "document",
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+    "document/glossary": {
+        "model_class": "large",
+        "quotable_name": "document",
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+    "scope/canon": {
+        "model_class": "large",
+        "quotable_name": "document",
+        "graded": "yes",
+        "quotes_code": "no",
+    },
+}
+
+
+def header_defaults(subject: str, implemented: str) -> dict[str, str]:
+    """The value of each of ``DEFAULTED_FIELDS`` that a header naming
+    none of them takes, for a policy of the subject and implementation
+    given."""
+    values = dict(HEADER_DEFAULTS[subject])
+    if implemented == "check":
+        values["model_class"] = "none"
+    return values
+
+
 def subject_of(value: str) -> str:
     """The subject an ``evidence`` line names: one of ``SUBJECTS``, or a
     pull request's part alone, which names that part's subject.

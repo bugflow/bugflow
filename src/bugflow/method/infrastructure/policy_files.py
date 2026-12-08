@@ -17,7 +17,10 @@ A file is a header, a line of three dashes, the instructions, a line
     === calibration
     What measuring it has shown.
 
-A clause line is its id, then the doctrine's name for it. ``evidence``
+``model_class``, ``quotable_name``, ``graded`` and ``quotes_code`` may
+be left out, and each then takes the value ``HEADER_DEFAULTS`` gives
+for the policy's evidence. A clause line is its id, then the
+doctrine's name for it. ``evidence``
 names a subject, ``pull-request/description`` or ``document/file``, or a
 pull request's part alone, as above. ``implemented: check`` marks a
 policy that code answers and no model: its instructions are for a
@@ -35,12 +38,15 @@ from pathlib import Path
 
 from bugflow.method.domain.models.policy_text import (
     CEILINGS,
+    DEFAULTED_FIELDS,
     IMPLEMENTATIONS,
     PolicyText,
+    header_defaults,
     subject_of,
 )
 
-# Header lines that are one value each, and must all be given.
+# Header lines that are one value each, in the order a header names
+# them. Each must be given, but for those in DEFAULTED_FIELDS.
 _REQUIRED = (
     "policy_id",
     "subject",
@@ -147,7 +153,11 @@ def parse_policy(name: str, text: str) -> PolicyText:
     if not separator:
         raise ValueError(f"{name}: no --- line after the header")
     fields, clauses = _header(name, header)
-    missing = [key for key in _REQUIRED if key not in fields]
+    missing = [
+        key
+        for key in _REQUIRED
+        if key not in fields and key not in DEFAULTED_FIELDS
+    ]
     if missing:
         raise ValueError(f"{name}: no {', '.join(missing)} line")
     if not clauses:
@@ -160,17 +170,20 @@ def parse_policy(name: str, text: str) -> PolicyText:
             f"{name}: names {fields['policy_id']}, which its filename "
             "does not open with"
         )
+    evidence = _evidence(name, fields["evidence"])
+    implemented = _implemented(name, fields.get("implemented", "judge"))
+    fields = header_defaults(evidence, implemented) | fields
     return PolicyText(
         policy_id=fields["policy_id"],
         subject=fields["subject"],
         summary=fields["summary"],
         model_class=fields["model_class"],
-        evidence=_evidence(name, fields["evidence"]),
+        evidence=evidence,
         quotable_name=fields["quotable_name"],
         graded=_flag(name, "graded", fields["graded"]),
         quotes_code=_flag(name, "quotes_code", fields["quotes_code"]),
         ceiling=_ceiling(name, fields.get("ceiling", "fail")),
-        implemented=_implemented(name, fields.get("implemented", "judge")),
+        implemented=implemented,
         clauses=clauses,
         instructions=unwrap(instructions.strip("\n")),
         calibration=unwrap(calibration.strip("\n")),
@@ -210,6 +223,53 @@ def policy_source(directory: Path) -> str:
 
 def source_of(texts: Iterable[str]) -> str:
     """The same as ``policy_source``, for policy texts that are not
-    files: each text up to its calibration line, joined in the order
-    given. The caller passes them in filename order."""
-    return "".join(text.partition(_CALIBRATION)[0] for text in texts)
+    files: each text up to its calibration line, with the defaults its
+    header leaves out written in, joined in the order given. The caller
+    passes them in filename order."""
+    return "".join(
+        with_defaults(text.partition(_CALIBRATION)[0]) for text in texts
+    )
+
+
+def with_defaults(text: str) -> str:
+    """A policy's text with a line for each of ``DEFAULTED_FIELDS`` its
+    header leaves out, so that what the fingerprint hashes is the values
+    in force and not which of them the header names.
+
+    Each line is written ``key: value`` after the line of the field
+    before it in a header's order. A header in that order which leaves
+    out a line naming the default therefore gives the text it had with
+    the line, and the same fingerprint. A text naming every field, or
+    one that is not a policy, is returned as it is, so a policy written
+    before the defaults keeps its fingerprint.
+    """
+    header, separator, rest = text.partition("\n---\n")
+    if not separator:
+        return text
+    lines = header.split("\n")
+    keys = [line.split(":", 1)[0] for line in lines]
+    if all(key in keys for key in DEFAULTED_FIELDS):
+        return text
+    named = {
+        key: line.split(":", 1)[1].strip()
+        for key, line in zip(keys, lines, strict=True)
+        if ":" in line
+    }
+    try:
+        defaults = header_defaults(
+            subject_of(named.get("evidence", "")),
+            named.get("implemented", "judge"),
+        )
+    except ValueError:
+        return text
+    for field in DEFAULTED_FIELDS:
+        if field in keys:
+            continue
+        earlier = _REQUIRED[: _REQUIRED.index(field)]
+        at = max(
+            (i + 1 for i, key in enumerate(keys) if key in earlier),
+            default=0,
+        )
+        lines.insert(at, f"{field}: {defaults[field]}")
+        keys.insert(at, field)
+    return "\n".join(lines) + separator + rest

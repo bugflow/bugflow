@@ -5,10 +5,12 @@ from pathlib import Path
 
 import pytest
 
+from bugflow.method.domain.models.policy_text import HEADER_DEFAULTS
 from bugflow.method.infrastructure.policy_files import (
     load_policies,
     load_policy,
     policy_source,
+    source_of,
     unwrap,
 )
 
@@ -78,7 +80,7 @@ def test_an_unwrapped_body_is_left_alone() -> None:
 )
 @pytest.mark.model(
     "Gnome",
-    "A policy's header names its model class.",
+    "A policy's header names its model class, or its evidence gives one.",
 )
 @pytest.mark.model(
     "Gnome",
@@ -91,7 +93,7 @@ def test_an_unwrapped_body_is_left_alone() -> None:
         ("subject: description\n", "", "no subject line"),
         ("graded: yes", "graded: sort of", "not yes or no"),
         ("model_class: medium", "mood: medium", "not a policy"),
-        ("model_class: medium\n", "", "no model_class line"),
+        ("summary: A policy for the tests\n", "", "no summary line"),
         ("clause: RULE-1 the first clause", "clause: RULE-1", "an id and a"),
         ("\n=== calibration\n", "\n", "no === calibration"),
         ("subject: description", "subject: a\nsubject: b", "two subject"),
@@ -197,3 +199,91 @@ def test_a_policy_may_fail_unless_its_ceiling_says_otherwise(
     assert load_policy(written(tmp_path, WHOLE)).ceiling == "fail"
     capped = WHOLE.replace("graded: yes", "graded: yes\nceiling: warn")
     assert load_policy(written(tmp_path, capped)).ceiling == "warn"
+
+
+# WHOLE names the default of each field its evidence gives a default for.
+DEFAULTED = (
+    "model_class: medium\n",
+    "quotable_name: title or description\n",
+    "graded: yes\n",
+    "quotes_code: no\n",
+)
+
+
+def without(text: str, *lines: str) -> str:
+    for line in lines:
+        text = text.replace(line, "")
+    return text
+
+
+@pytest.mark.model(
+    "Gnome",
+    "A policy's header names its model class, or its evidence gives one.",
+)
+def test_a_header_may_leave_out_what_its_evidence_gives(
+    tmp_path: Path,
+) -> None:
+    """An editor need not know which class of model a policy needs or
+    which text a quote is taken from: the evidence says."""
+    named = load_policy(written(tmp_path, WHOLE))
+    left_out = load_policy(written(tmp_path, without(WHOLE, *DEFAULTED)))
+    assert left_out == named
+
+
+def test_a_named_field_is_kept_over_the_default(tmp_path: Path) -> None:
+    text = WHOLE.replace("model_class: medium", "model_class: large")
+    policy = load_policy(written(tmp_path, without(text, *DEFAULTED[1:])))
+    assert policy.model_class == "large"
+    assert policy.quotable_name == "title or description"
+
+
+def test_a_checked_policy_needs_no_model_whatever_its_evidence(
+    tmp_path: Path,
+) -> None:
+    text = without(WHOLE, *DEFAULTED).replace(
+        "evidence: description", "evidence: description\nimplemented: check"
+    )
+    assert load_policy(written(tmp_path, text)).model_class == "none"
+
+
+@pytest.mark.parametrize("subject", sorted(HEADER_DEFAULTS))
+def test_every_subject_gives_a_default_for_each_field(
+    tmp_path: Path, subject: str
+) -> None:
+    text = without(WHOLE, *DEFAULTED).replace(
+        "evidence: description", f"evidence: {subject}"
+    )
+    policy = load_policy(written(tmp_path, text))
+    assert policy.model_class == HEADER_DEFAULTS[subject]["model_class"]
+    assert policy.quotable_name == HEADER_DEFAULTS[subject]["quotable_name"]
+
+
+@pytest.mark.parametrize(
+    "left_out",
+    [DEFAULTED[:1], DEFAULTED[1:3], DEFAULTED[3:], DEFAULTED],
+    ids=["one", "two", "the last", "all"],
+)
+def test_leaving_out_a_default_leaves_the_fingerprint_as_it_was(
+    left_out: tuple[str, ...],
+) -> None:
+    """A judge's fingerprint hashes the values in force. A header that
+    stops naming a default asks the model the same thing, so the server
+    does not judge an open pull request again for it."""
+    assert source_of([without(WHOLE, *left_out)]) == source_of([WHOLE])
+
+
+def test_a_header_naming_every_field_is_hashed_as_written() -> None:
+    """A policy written before the defaults keeps its fingerprint, in
+    whatever order its header names the fields."""
+    shuffled = WHOLE.replace("graded: yes\nquotes_code: no\n", "").replace(
+        "policy_id: P-01\n", "policy_id: P-01\nquotes_code: no\ngraded: yes\n"
+    )
+    asked = shuffled.partition("\n=== calibration\n")[0]
+    assert source_of([shuffled]) == asked
+
+
+def test_leaving_out_a_value_that_is_no_default_changes_it() -> None:
+    large = WHOLE.replace("model_class: medium", "model_class: large")
+    assert source_of([without(large, "model_class: large\n")]) != source_of(
+        [large]
+    )

@@ -252,7 +252,7 @@ calibration, glossary, editor.
   author.
 - A policy's header names the clauses it judges by.
 - A policy's header names its subject.
-- A policy's header names its model class.
+- A policy's header names its model class, or its evidence gives one.
 - A policy's header may name a grade ceiling.
 - A policy whose header names no ceiling may grade a finding fail.
 - A gnome's cases/ holds clean cases and seeded cases. Not tested here:
