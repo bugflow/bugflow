@@ -165,6 +165,50 @@ def test_a_periodic_review_at_another_time_declares_its_boundary(
     )
 
 
+GNOME_REVIEW = (
+    '\n[periodic.read-the-documents]\ngnome = "repository"\n'
+    'every = "weekly"\nat = "SUN 23:30"\nspend = "1 USD"\n'
+)
+
+
+def test_a_periodic_review_may_name_a_gnome(tmp_path: Path) -> None:
+    _standards(_binding(tmp_path, STANDARDS + GNOME_REVIEW))
+
+    layers = tomllib.loads((tmp_path / "pace-layers.toml").read_text())
+    assert layers["process"]["read-the-documents"] == {
+        "subject": "range",
+        "gnome": "repository",
+    }
+    assert "weekly" in read_topology(tmp_path / "pace-layers.toml")
+
+
+def test_a_gnomes_review_spends_where_the_gnome_is_set_above_off(
+    tmp_path: Path,
+) -> None:
+    """The review runs where the gnome is set, so it sets nothing of
+    its own, and its allowance is made for each of those repositories."""
+    standards = STANDARDS.replace(
+        '[repository."example/site"]\ngnomes = ["pull-request"]\n',
+        '[repository."example/site"]\n'
+        'gnomes = ["pull-request", "repository"]\n'
+        'strictness = "off"\n',
+    )
+    _, out, _ = _standards(_binding(tmp_path, standards + GNOME_REVIEW))
+
+    review = [
+        line for line in out.splitlines() if "--agent repository" in line
+    ]
+    assert review == [
+        "bugflow allow example/handbook --layer weekly --agent repository "
+        "--usd 1 --per weekly"
+    ]
+    assert not [
+        line
+        for line in out.splitlines()
+        if line.startswith("bugflow set") and "read-the-documents" in line
+    ]
+
+
 def test_check_says_whether_the_files_are_what_the_standards_make(
     tmp_path: Path,
 ) -> None:
@@ -219,6 +263,27 @@ def test_the_bugflow_command_runs_it(tmp_path: Path) -> None:
             STANDARDS + '\n[periodic.zz]\nreviewer = "security"\n'
             'repositories = ["example/site"]\nevery = "weekly"\n'
             'at = "MON 06:00"\n',
+            "one boundary for each repository",
+        ),
+        (
+            STANDARDS.replace(
+                'reviewer = "security"',
+                'reviewer = "security"\ngnome = "repository"',
+            ),
+            "names a reviewer or a gnome, and not both",
+        ),
+        (
+            STANDARDS.replace('reviewer = "security"', 'gnome = "repository"'),
+            "runs where the gnome is set above off, so it has no repositories",
+        ),
+        (
+            STANDARDS + '\n[periodic.zz]\ngnome = "security"\n'
+            'every = "weekly"\nat = "SUN 23:30"\n',
+            "names security, which is not a gnome of the binding",
+        ),
+        (
+            STANDARDS + '\n[periodic.zz]\ngnome = "repository"\n'
+            'every = "weekly"\nat = "MON 06:00"\n',
             "one boundary for each repository",
         ),
     ],

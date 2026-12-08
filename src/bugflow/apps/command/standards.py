@@ -23,6 +23,11 @@ which periodic reviews read it, and what each may spend::
     at = "SUN 23:30"
     spend = "2 USD"
 
+    [periodic.read-the-documents]
+    gnome = "repository"
+    every = "weekly"
+    at = "SUN 23:30"
+
 The command writes ``profiles.toml`` and ``pace-layers.toml`` beside
 it, and prints the ``bugflow set``, ``bugflow allow`` and ``bugflow
 declare`` commands that make the server's database agree with it. It
@@ -37,6 +42,11 @@ out. ``strictness`` is a behaviour of ADR 008: ``off``,
 ``observe``, ``advise`` or ``gate``. A periodic review names its
 reviewer, the cadence it runs at, the boundary its period begins at,
 and what one period may spend.
+
+A periodic review may name a gnome in place of a reviewer. The server
+writes its brief from the gnome, and runs it on each repository where
+the gnome is set above ``off``, so it names no repositories and no
+strictness of its own: those are the gnome's, under ``[repository]``.
 
 With ``--check`` it writes nothing, and says whether the two files on
 disk are the ones it would write.
@@ -80,7 +90,7 @@ _REPOSITORY_KEYS = frozenset(
     {"gnomes", "strictness", "leave_out", "spend_per_pull_request"}
 )
 _PERIODIC_KEYS = frozenset(
-    {"reviewer", "repositories", "every", "at", "spend", "strictness"}
+    {"reviewer", "gnome", "repositories", "every", "at", "spend", "strictness"}
 )
 
 
@@ -102,7 +112,10 @@ class Repository:
 @dataclass(frozen=True)
 class Periodic:
     name: str
+    #: The reviewer it runs, or ``""`` for a review of a gnome.
     reviewer: str
+    #: The gnome its brief is written from, or ``""``.
+    gnome: str
     repositories: tuple[str, ...]
     every: str
     at: str
@@ -266,9 +279,31 @@ def _periodic(name: str, table: Mapping[str, object]) -> Periodic:
             f"{STANDARDS}: {where}.every is {every!r}; it is one of "
             f"{', '.join(clocks)}"
         )
+    if ("reviewer" in table) == ("gnome" in table):
+        raise StandardsError(
+            f"{STANDARDS}: {where} names a reviewer or a gnome, and not both"
+        )
+    if "gnome" in table:
+        for key in ("repositories", "strictness"):
+            if key in table:
+                raise StandardsError(
+                    f"{STANDARDS}: {where} names a gnome, which runs where "
+                    f"the gnome is set above off, so it has no {key}"
+                )
+        return Periodic(
+            name=name,
+            reviewer="",
+            gnome=_string(where, table, "gnome"),
+            repositories=(),
+            every=every,
+            at=_string(where, table, "at"),
+            spend=_money(where, table, "spend"),
+            strictness="off",
+        )
     return Periodic(
         name=name,
         reviewer=_string(where, table, "reviewer"),
+        gnome="",
         repositories=_strings(where, table, "repositories"),
         every=every,
         at=_string(where, table, "at"),
@@ -354,6 +389,13 @@ def _check_names(
             repository.leave_out,
         )
     for periodic in standards.periodic:
+        if periodic.gnome:
+            if not policies.get(periodic.gnome):
+                raise StandardsError(
+                    f"{STANDARDS}: periodic.{periodic.name} names "
+                    f"{periodic.gnome}, which is not a gnome of the binding"
+                )
+            continue
         if periodic.reviewer not in policies:
             raise StandardsError(
                 f"{STANDARDS}: periodic.{periodic.name} names "
@@ -421,9 +463,13 @@ def _pace_layers_file(standards: Standards) -> str:
     for every in sorted(defaults):
         held = [one for one in standards.periodic if one.every == every]
         for periodic in held:
+            names = (
+                f'gnome = "{periodic.gnome}"'
+                if periodic.gnome
+                else f'reviewer = "{periodic.reviewer}"'
+            )
             blocks.append(
-                f'[process.{periodic.name}]\nsubject = "range"\n'
-                f'reviewer = "{periodic.reviewer}"\n'
+                f'[process.{periodic.name}]\nsubject = "range"\n{names}\n'
             )
         blocks.append(
             f'[layer.{every}]\ncadence = "{every}"\n'
@@ -477,17 +523,18 @@ def _commands(
     defaults = _boundaries(standards)
     declared: dict[tuple[str, str], tuple[str, str]] = {}
     for periodic in standards.periodic:
-        for name in periodic.repositories:
-            yield shlex.join(
-                [
-                    "bugflow",
-                    "set",
-                    name,
-                    periodic.reviewer,
-                    periodic.strictness,
-                    *tenant,
-                ]
-            )
+        for name in _read_by(standards, periodic):
+            if not periodic.gnome:
+                yield shlex.join(
+                    [
+                        "bugflow",
+                        "set",
+                        name,
+                        periodic.reviewer,
+                        periodic.strictness,
+                        *tenant,
+                    ]
+                )
             if periodic.spend is not None:
                 yield shlex.join(
                     [
@@ -497,7 +544,7 @@ def _commands(
                         "--layer",
                         periodic.every,
                         "--agent",
-                        periodic.reviewer,
+                        periodic.gnome or periodic.reviewer,
                         "--usd",
                         _figure(periodic.spend),
                         "--per",
@@ -526,6 +573,18 @@ def _commands(
                         periodic.at,
                     ]
                 )
+
+
+def _read_by(standards: Standards, periodic: Periodic) -> tuple[str, ...]:
+    """The repositories a periodic review reads: those it names, or for
+    a review of a gnome each repository whose gnome is set above off."""
+    if not periodic.gnome:
+        return periodic.repositories
+    return tuple(
+        one.name
+        for one in standards.repositories
+        if periodic.gnome in one.gnomes and one.strictness != "off"
+    )
 
 
 def _list(ids: Iterable[str]) -> str:
