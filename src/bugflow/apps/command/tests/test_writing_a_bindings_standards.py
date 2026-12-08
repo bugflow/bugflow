@@ -137,15 +137,19 @@ def test_it_prints_the_commands_that_set_the_database(tmp_path: Path) -> None:
         "without-sc-02 --tenant docs-team",
         "bugflow set example/handbook repository gate --profile "
         "default --tenant docs-team",
-        "bugflow allow example/handbook --layer pull-request --usd 0.5",
+        "bugflow allow example/handbook --layer pull-request --usd 0.5 "
+        "--no-turn-limit",
         "bugflow set example/site pull-request advise --profile default "
         "--tenant docs-team",
         "bugflow set example/handbook security advise --tenant docs-team",
         "bugflow allow example/handbook --layer weekly --agent security "
-        "--usd 2 --per weekly",
+        "--usd 2 --no-turn-limit --per weekly",
+        "bugflow declare example/handbook --layer weekly --boundary "
+        "'SUN 23:30'",
         "bugflow set example/site security advise --tenant docs-team",
         "bugflow allow example/site --layer weekly --agent security "
-        "--usd 2 --per weekly",
+        "--usd 2 --no-turn-limit --per weekly",
+        "bugflow declare example/site --layer weekly --boundary 'SUN 23:30'",
     ]
 
 
@@ -200,7 +204,7 @@ def test_a_gnomes_review_spends_where_the_gnome_is_set_above_off(
     ]
     assert review == [
         "bugflow allow example/handbook --layer weekly --agent repository "
-        "--usd 1 --per weekly"
+        "--usd 1 --no-turn-limit --per weekly"
     ]
     assert not [
         line
