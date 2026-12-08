@@ -8,6 +8,9 @@ layers from it, and applies what the file changed since the deployment
 it replaces to the settings, the allowances and the boundaries. A
 deployment that carries the file and a hand-written `profiles.toml` or
 `pace-layers.toml` that differs from what the file makes is refused.
+Amended, 2026-12-09: a new deployment that carries either file beside
+`standards.toml` is refused, and `bugflow standards` checks the file
+and writes nothing.
 
 ## Context
 

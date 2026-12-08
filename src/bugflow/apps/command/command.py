@@ -134,17 +134,16 @@ Exit status: 0 if every case was answered rightly in every run. 1 if
 one was not. 2 if the gnome cannot be read, a setting is missing, or
 the model did not answer.
 
-``standards`` reads a binding's ``standards.toml``, which says what
-each repository is held to (ADR 013), writes ``profiles.toml`` and
-``pace-layers.toml`` beside it, and prints the ``set``, ``allow`` and
-``declare`` commands that make the database agree with it. It changes
-no database itself. With ``--check`` it writes nothing and says
-whether the two files are what the standards make.
+``standards`` checks a binding's ``standards.toml``, which says what
+each repository is held to (ADR 013), against the gnomes the binding
+holds. The server makes the profiles and the pace layers from it, and
+applies its settings, allowances and boundaries, so the command writes
+nothing. ``--check`` is accepted, and changes nothing.
 
-Exit status: 0 if the files were written, or with ``--check`` are as
-they would be. 1 with ``--check`` if one differs. 2 if
-``standards.toml`` cannot be read or names what the binding does not
-hold.
+Exit status: 0 if the server can make what the file asks for. 1 if the
+binding also carries ``profiles.toml`` or ``pace-layers.toml``, which a
+server refuses beside it. 2 if ``standards.toml`` cannot be read or
+names what the binding does not hold.
 
 ``migrate`` brings the database named by ``DATABASE_URL`` up to date by
 running the scripts it has not run: the package's, and those in the
@@ -440,9 +439,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     standards = commands.add_parser(
         "standards",
-        help="write a binding's profiles.toml and pace-layers.toml from "
-        "its standards.toml, and print the set, allow and declare "
-        "commands that make the database agree with it",
+        help="check a binding's standards.toml against the gnomes it holds",
     )
     standards.add_argument(
         "binding",
@@ -455,8 +452,8 @@ def _parser() -> argparse.ArgumentParser:
     standards.add_argument(
         "--check",
         action="store_true",
-        help="write nothing, and exit 1 if either file the binding carries "
-        "differs from what the standards make",
+        help="the same as without it; a pipeline written for an earlier "
+        "release passes it",
     )
     poll = commands.add_parser(
         "poll",
@@ -777,7 +774,7 @@ def run(
             args.gnome, args.policies, environ, args.runs, args.glossary
         )
     if args.command == "standards":
-        return run_standards(args.binding, args.check)
+        return run_standards(args.binding)
     if args.command == "install-policies":
         return _install_policies(args, environ)
     if args.command == "poll":

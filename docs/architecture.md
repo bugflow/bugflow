@@ -306,6 +306,8 @@ calibration, glossary, editor.
 - A deployment put in force applies what its standards.toml changed to
   the settings, allowances and boundaries.
 - A setting an operator made stands until standards.toml changes it.
+- A binding that carries standards.toml and a file the server makes from
+  it is refused.
 - The commit a binding pins a gnome at is the ref a garden declares it
   at. Not tested here: held by the maintainer of the binding and the
   garden.
