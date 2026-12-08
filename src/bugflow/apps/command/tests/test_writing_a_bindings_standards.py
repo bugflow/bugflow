@@ -233,7 +233,10 @@ def test_check_says_whether_the_files_are_what_the_standards_make(
 
 
 def test_the_bugflow_command_runs_it(tmp_path: Path) -> None:
-    assert run(["standards", str(_binding(tmp_path)), "--check"]) == 1
+    binding = _binding(tmp_path)
+    (binding / "profiles.toml").write_text("# edited by hand\n")
+
+    assert run(["standards", str(binding), "--check"]) == 1
 
 
 @pytest.mark.parametrize(
