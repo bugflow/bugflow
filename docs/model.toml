@@ -174,10 +174,6 @@ text = "A setting an operator made stands until standards.toml changes it."
 
 [[requirement]]
 group = "Binding"
-text = "A binding that carries standards.toml and a file the server makes from it is refused."
-
-[[requirement]]
-group = "Binding"
 text = "The commit a binding pins a gnome at is the ref a garden declares it at."
 held_by = "the maintainer of the binding and the garden"
 
