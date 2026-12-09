@@ -20,3 +20,9 @@ class GnomeSettingsService(Protocol):
     def save(self, setting: GnomeSetting) -> None:
         """Replace the repository's setting for that tenant's gnome."""
         ...
+
+    def remove(self, forge: str, repo: str, tenant: str, gnome: str) -> None:
+        """Remove the repository's setting for that tenant's gnome, which
+        leaves it ``off`` there. Removing one it does not have does
+        nothing."""
+        ...

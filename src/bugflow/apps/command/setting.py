@@ -1,8 +1,10 @@
 """Setting what each gnome does on each repository (ADR 008): ``bugflow
-set`` and ``settings``.
+set``, ``unset`` and ``settings``.
 
 ``set`` writes one setting through ``SetGnomeUseCase``, which records it
-in the journal. ``settings`` prints what is held. A setting is one
+in the journal. ``unset`` removes one through ``UnsetGnomeUseCase``,
+which records that, and leaves the gnome off there. ``settings`` prints
+what is held. A setting is one
 tenant's (ADR 012): ``--tenant`` names it, or it is the one tenant that
 holds the gnome, and each line names a gnome by its qualified name.
 
@@ -31,6 +33,7 @@ from bugflow.review.domain.services.gnome_settings import (
     GnomeSettingsService,
 )
 from bugflow.review.dtos.set_gnome import SetGnomeRequest
+from bugflow.review.dtos.unset_gnome import UnsetGnomeRequest
 from bugflow.review.infrastructure.sqlalchemy_gnome_settings import (
     SqlAlchemyGnomeSettings,
 )
@@ -38,6 +41,7 @@ from bugflow.review.usecases.set_gnome import (
     SetGnomeUseCase,
     UnknownGnomeError,
 )
+from bugflow.review.usecases.unset_gnome import UnsetGnomeUseCase
 from bugflow.shared.infrastructure.system_clock import SystemClock
 
 
@@ -141,6 +145,65 @@ def run_set(
             f"{forge}:{repo} {qualified(answered.tenant, gnome)} was "
             "already so; nothing recorded"
         )
+    for one in settings.settings_of(forge, repo):
+        console.say(_line(one))
+    return 0
+
+
+def run_unset(
+    database_url: str,
+    repository: str,
+    gnome: str,
+    checks: Collection[str],
+    build: str | None = None,
+    set_by: str | None = None,
+    out: TextIO | None = None,
+    err: TextIO | None = None,
+    tenant: str | None = None,
+) -> int:
+    """Remove a repository's setting of a gnome, which leaves the gnome
+    off there, and print what is held for the repository afterwards.
+
+    Any gnome may be unset, including one no deployment holds any more.
+    ``tenant`` None is the one tenant that holds the gnome, in force or
+    in the repository's settings; where two do, it is refused.
+    """
+    console = _console(out, err)
+    try:
+        forge, repo = _split(repository)
+    except ValueError as exc:
+        return console.refuse(str(exc))
+    reviewers = tenants_in_force(
+        SqlAlchemyPolicyDeployments(database_url), checks
+    )
+    settings = SqlAlchemyGnomeSettings(database_url)
+    held = settings.settings_of(forge, repo)
+    try:
+        whose = tenant_of_setting(reviewers, gnome, held, tenant)
+    except ValueError as exc:
+        return console.refuse(str(exc))
+    answered = UnsetGnomeUseCase(
+        settings,
+        stamped_journal(database_url, build),
+        SystemClock(),
+        uuid.uuid4().hex,
+    ).execute(
+        UnsetGnomeRequest(
+            forge=forge,
+            repo=repo,
+            gnome=gnome,
+            tenant=whose,
+            set_by=set_by or f"host:{getpass.getuser()}",
+        )
+    )
+    name = f"{forge}:{repo} {qualified(whose, gnome)}"
+    if answered.changed:
+        console.say(
+            f"{name} is unset, and off; it was {answered.was_behaviour} "
+            f"{answered.was_profile}"
+        )
+    else:
+        console.say(f"{name} had no setting; nothing recorded")
     for one in settings.settings_of(forge, repo):
         console.say(_line(one))
     return 0

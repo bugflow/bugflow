@@ -8,7 +8,8 @@ which the column defaults to.
 
 Each change is a ``gnome.set`` fact in the policy journal, and its typed
 row is ``gnome_setting_change`` (ADR 007), which ``UNPACKERS`` writes in
-the envelope's transaction.
+the envelope's transaction. A change that removed the setting has
+``held`` false.
 
 The table definitions mirror the script that creates them.
 """
@@ -81,6 +82,8 @@ gnome_setting_change = sa.Table(
     # What it replaced, null where the gnome had no setting.
     sa.Column("was_behaviour", sa.Text),
     sa.Column("was_profile", sa.Text),
+    # False where the change removed the setting, leaving the gnome off.
+    sa.Column("held", sa.Boolean, nullable=False, server_default=sa.true()),
 )
 
 
@@ -166,6 +169,27 @@ class SqlAlchemyGnomeSettings:
                 )
             )
 
+    def remove(
+        self, forge_name: str, repo: str, tenant: str, gnome: str
+    ) -> None:
+        with self._engine.begin() as connection:
+            known = connection.execute(
+                sa.select(repository.c.id)
+                .select_from(
+                    repository.join(forge, forge.c.id == repository.c.forge_id)
+                )
+                .where(forge.c.name == forge_name, repository.c.name == repo)
+            ).scalar_one_or_none()
+            if known is None:
+                return
+            connection.execute(
+                gnome_setting.delete().where(
+                    gnome_setting.c.repository_id == known,
+                    gnome_setting.c.tenant == tenant,
+                    gnome_setting.c.gnome == gnome,
+                )
+            )
+
 
 def unpack_setting(connection: sa.Connection, entry: JournalEntry) -> None:
     p = entry.payload
@@ -180,6 +204,7 @@ def unpack_setting(connection: sa.Connection, entry: JournalEntry) -> None:
             tenant=p.get("tenant", DEFAULT_TENANT),
             was_behaviour=p.get("was_behaviour"),
             was_profile=p.get("was_profile"),
+            held=p.get("held", True),
         )
         .on_conflict_do_nothing(index_elements=["event_id"])
     )

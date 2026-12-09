@@ -239,3 +239,41 @@ def test_a_gnome_two_tenants_hold_is_set_for_the_tenant_named(
         (one.tenant, one.gnome)
         for one in SqlAlchemyGnomeSettings(database_url).settings()
     ] == [("brand", "prose")]
+
+
+def test_unsetting_a_gnome_no_deployment_holds_removes_its_setting(
+    tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A gnome switched off and then dropped from every deployment keeps
+    its row until it is unset, and the removal is recorded with what it
+    was."""
+    install(tmp_path, database_url)
+    environ = {"DATABASE_URL": database_url}
+    assert run(["set", "example/widgets", "prose", "off"], environ) == 0
+    capsys.readouterr()
+
+    assert run(["unset", "example/widgets", "prose"], environ) == 0
+    assert run(["unset", "example/widgets", "prose"], environ) == 0
+
+    printed = capsys.readouterr().out
+    assert (
+        "github:example/widgets prose is unset, and off; it was off default"
+        in printed
+    )
+    assert "github:example/widgets prose had no setting; nothing recorded" in (
+        printed
+    )
+    assert held(database_url) == []
+    engine = sa.create_engine(engine_url(database_url))
+    with engine.connect() as connection:
+        changes = connection.execute(
+            sa.select(
+                gnome_setting_change.c.behaviour,
+                gnome_setting_change.c.was_behaviour,
+                gnome_setting_change.c.held,
+            ).order_by(gnome_setting_change.c.held)
+        ).all()
+    assert [tuple(one) for one in changes] == [
+        ("off", "off", False),
+        ("off", None, True),
+    ]
