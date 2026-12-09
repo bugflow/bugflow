@@ -165,23 +165,36 @@ def run_unset(
     off there, and print what is held for the repository afterwards.
 
     Any gnome may be unset, including one no deployment holds any more.
-    ``tenant`` None is the one tenant that holds the gnome, in force or
-    in the repository's settings; where two do, it is refused.
+    ``tenant`` None is the one tenant whose setting of the gnome the
+    repository has; where it has two tenants' settings of it, it is
+    refused. Which tenant's deployment holds the gnome does not decide
+    it, because a setting of the gnome left from before tenants, or from
+    another tenant, is the one an operator unsets.
     """
     console = _console(out, err)
     try:
         forge, repo = _split(repository)
     except ValueError as exc:
         return console.refuse(str(exc))
-    reviewers = tenants_in_force(
-        SqlAlchemyPolicyDeployments(database_url), checks
-    )
     settings = SqlAlchemyGnomeSettings(database_url)
     held = settings.settings_of(forge, repo)
-    try:
-        whose = tenant_of_setting(reviewers, gnome, held, tenant)
-    except ValueError as exc:
-        return console.refuse(str(exc))
+    holding = sorted({one.tenant for one in held if one.gnome == gnome})
+    if tenant is not None or not holding:
+        reviewers = tenants_in_force(
+            SqlAlchemyPolicyDeployments(database_url), checks
+        )
+        try:
+            whose = tenant_of_setting(reviewers, gnome, held, tenant)
+        except ValueError as exc:
+            return console.refuse(str(exc))
+    elif len(holding) > 1:
+        return console.refuse(
+            f"{forge}:{repo} has settings of {gnome} for "
+            f"{' and '.join(holding)}; name the tenant whose setting to "
+            "remove"
+        )
+    else:
+        (whose,) = holding
     answered = UnsetGnomeUseCase(
         settings,
         stamped_journal(database_url, build),

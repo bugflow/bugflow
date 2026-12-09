@@ -277,3 +277,43 @@ def test_unsetting_a_gnome_no_deployment_holds_removes_its_setting(
         ("off", "off", False),
         ("off", None, True),
     ]
+
+
+def test_unset_removes_the_setting_the_repository_has_not_the_one_in_force(
+    tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only brand's deployment holds prose, and the repository holds
+    default's setting of it, left from before tenants, and brand's.
+    Unnamed, the tenant is the one whose setting the repository has, so
+    with both there the removal is refused until one is named; the
+    deployment in force does not decide it."""
+    environ = {"DATABASE_URL": database_url}
+    brand = [
+        "install-policies",
+        str(laid_out(tmp_path)),
+        "--repository",
+        "example/site-policies",
+        "--commit",
+        "c1",
+        "--tenant",
+        "brand",
+    ]
+    assert run(brand, environ=environ) == 0
+    widgets = ["example/widgets", "prose"]
+    assert run(["set", *widgets, "off", "--tenant", "default"], environ) == 0
+    assert run(["set", *widgets, "observe"], environ) == 0
+    capsys.readouterr()
+
+    assert run(["unset", *widgets], environ) == 2
+    assert (
+        "has settings of prose for brand and default; name the tenant"
+        in capsys.readouterr().err
+    )
+    assert run(["unset", *widgets, "--tenant", "default"], environ) == 0
+    assert [
+        (one.tenant, one.behaviour)
+        for one in SqlAlchemyGnomeSettings(database_url).settings()
+    ] == [("brand", "observe")]
+
+    assert run(["unset", *widgets], environ) == 0
+    assert held(database_url) == []
