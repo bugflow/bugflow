@@ -566,9 +566,9 @@ def _declaring_parsers(
     unset_gnome.add_argument("gnome", help="the gnome's reviewer id")
     unset_gnome.add_argument(
         "--tenant",
-        help="the tenant whose gnome it is. Omitted, the one tenant that "
-        "holds the gnome, in force or in the repository's settings; where "
-        "two do, name one",
+        help="the tenant whose setting to remove. Omitted, the one tenant "
+        "whose setting of the gnome the repository has; where it has two, "
+        "name one",
     )
     settings = commands.add_parser(
         "settings", help="print what each gnome is set to on each repository"
