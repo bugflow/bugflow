@@ -119,16 +119,20 @@ the policies and the cases, a garden never reads.
 ## What a gnome does not hold
 
 - Which repositories it applies to, and by which of its policies. A
-  binding's `profiles.toml` names sets of its policies, and the
-  server's operator sets the gnome on each repository to one.
-- When a review runs. A binding's `pace-layers.toml` says that. A
-  process there may name the gnome to review a whole repository on a
-  clock; the server writes that review's brief from the gnome, and the
-  gnome's `periodic.md` adds what the brief needs beyond its doctrine
-  and policies, such as which paths a reader reads.
+  binding's `standards.toml` names the repositories the gnome judges
+  and the policies each leaves out, and the server makes the gnome's
+  profiles from it. The server's operator may set the gnome on a
+  repository too.
+- When a review runs. A binding's `standards.toml` says that. A
+  periodic review there may name the gnome to review a whole
+  repository on a clock; the server writes that review's brief from the
+  gnome, and the gnome's `periodic.md` adds what the brief needs beyond
+  its doctrine and policies, such as which paths a reader reads.
 - Whether findings are published, and whether a failure blocks a
-  merge. The server's operator sets that for each repository.
-- What a review may spend. The operator declares that too.
+  merge. The binding's `standards.toml` or the server's operator sets
+  that for each repository.
+- What a review may spend. The binding or the operator declares that
+  too.
 - Which model answers. A policy names a class of model, `small`,
   `medium` or `large`, and each server says which model fills a class.
 

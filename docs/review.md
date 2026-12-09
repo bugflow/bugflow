@@ -56,7 +56,7 @@ holds a copy of each gnome at one commit.
 | The finding | `<reviewer>/policies/<ID>-<name>.md` | The policy whose question the judge answered. Its header lists the clauses it may cite |
 | The grade | The same policy | Its instructions say what earns `warn` and what earns `fail`, and its `ceiling` caps the worst |
 | The words quoted | The pull request | The part the policy's `evidence` line names: the title, the description, the commits or the patches |
-| That the policy ran at all | `profiles.toml`, and the server's settings | The profile that holds the policy, and the operator's setting of its gnome to that profile on this repository |
+| That the policy ran at all | `standards.toml`, and the server's settings | The profile the server made from the file that holds the policy, and the setting of its gnome to that profile on this repository, from the file or by the operator |
 | The example the judge was measured on | `<reviewer>/cases/<ID>/*.md` | A clean case, with nothing wrong, or a seeded case, with one fault and the clause a correct judge reports |
 | The words of the comment, with an editor | `pr-comment-editor.md` and `pr-comment-editor/examples/*.md` | The editor's instructions, and the comments it is shown as good or bad, each with why |
 

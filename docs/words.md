@@ -88,18 +88,19 @@ A skill folder is the agentskills.io format: <https://agentskills.io>.
 ## How rules reach a server
 
 - **Binding.** A repository that says which gnomes, at which commits,
-  a server holds, the profiles of each in `profiles.toml`, and when the
-  server's processes run, in `pace-layers.toml`; it holds a copy of
-  each gnome it pins. [What is deployed where](architecture.md),
-  "Three kinds of repository".
-- **Profile.** A named set of one gnome's policies, in a binding's
-  `profiles.toml`. Every gnome has `default`, which holds every policy
-  of it the server answers unless the binding names it. [The policy
-  package](policy-package.md), "The binding".
+  a server holds, and in `standards.toml` what each repository is held
+  to and when periodic reviews run; it holds a copy of each gnome it
+  pins. [What is deployed where](architecture.md), "Three kinds of
+  repository".
+- **Profile.** A named set of one gnome's policies, which the server
+  makes from a binding's `standards.toml`. Every gnome has `default`,
+  which holds every policy of it the server answers that the file does
+  not leave out. [The policy package](policy-package.md), "The
+  binding".
 - **Setting.** What one gnome does on one repository: a behaviour,
   `off`, `observe`, `advise` or `gate`, and the profile it judges by.
-  An operator sets it on the server, and a repository is watched while
-  any of its gnomes is above `off`. [Deploying a server](deploying.md),
+  A binding's `standards.toml` or an operator sets it on the server,
+  and a repository is watched while any of its gnomes is above `off`. [Deploying a server](deploying.md),
   "Before the first review".
 - **Glossary.** The words documents of ClankOS and bugflow, copied into
   a binding under `glossary/` and sent with its deployment; a policy
@@ -110,7 +111,8 @@ A skill folder is the agentskills.io format: <https://agentskills.io>.
   each review comment from the server's draft of it. [The policy
   package](policy-package.md), "The editor".
 - **Pace layer.** A group of the server's processes that run at one
-  cadence, on an event or on a clock, declared in `pace-layers.toml`.
+  cadence, on an event or on a clock, which the server makes from a
+  binding's `standards.toml`.
   [The policy package](policy-package.md), "The binding".
 - **Deployment.** Two things. A policy deployment is the files of one
   commit of a binding, stored in the database, which a server judges

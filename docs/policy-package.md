@@ -16,10 +16,9 @@ and the gnomes it pins.
 
 ## Layout
 
-    pace-layers.toml                  binding: the processes and when they run
-    profiles.toml                     binding: named sets of each reviewer's policies
     standards.toml                    binding: what each repository is held to,
-                                      from which the server makes the two files above
+                                      from which the server makes each
+                                      gnome's profiles and the pace layers
     glossary/**                       binding: the words documents it copies in,
                                       each a .md, .txt or .org file
     pr-comment-editor.md              binding: the instructions the editor of a
@@ -50,7 +49,7 @@ garden installs a skill and reads the copy in its `references/`. The
 gnome's format tests compare each copy with the original and fail if
 they differ.
 
-A server reads the two binding files, the glossary files, the editor's
+A server reads `standards.toml`, the glossary files, the editor's
 files and, of each reviewer, the manifest, `periodic.md`, the doctrine
 and the policies. A deployment holding a file of any other path is refused. `bugflow deploy-policies
 DIRECTORY` sends only the files a server reads, so a repository holds
@@ -286,69 +285,10 @@ and `seeded-NN-name.md` when it reports one finding.
 
 ## The binding
 
-`pace-layers.toml` declares each process the server runs for a
-repository and the layer that gives it its cadence:
-
-    [process.evaluate-pull-request]
-    subject = "pull request"
-    judges = true
-
-    [layer.pull-request]
-    cadence = "event"
-    processes = ["evaluate-pull-request"]
-    default_boundary = "60s"
-
-A layer's `default_boundary` is the boundary a watched repository takes
-on it when the repository declares none: a settling window, such as
-`60s`, for a layer an event fires, and a phase, such as `"SUN 23:30"`,
-for one a clock fires. Without it, a watched repository with no
-boundary on the layer stops the worker.
-
-A process on a layer a clock fires may name a gnome in place of a
-reviewer, to review the whole repository by the gnome's doctrine:
-
-    [process.review-documents]
-    subject = "range"
-    gnome = "repository"
-    usd = 2.0
-    turns = 40
-
-    [layer.weekly]
-    cadence = "weekly"
-    processes = ["review-documents"]
-
-The server writes the review's brief: a fixed opening that says how to
-read the repository and how to report, the gnome's `periodic.md` if it
-has one, the gnome's doctrine, and the summary and instructions of each
-of its policies. It dispatches the brief to the runner the worker names
-(`REVIEW_RUNNER`), on each repository where the gnome is set above
-`off`. The binding holds no reviewer directory for it, and the gnome
-needs no setting of its own for it. A process that names a gnome reads
-a range, names no reviewer, and runs on a layer a clock fires; a gnome
-the deployment does not hold, or one with no doctrine, refuses the
-deployment. An allowance for the review names the gnome where it would
-name a reviewer.
-
-`profiles.toml` names sets of each reviewer's policies, one table for
-each profile under the reviewer's id:
-
-    [profile.pr-gnome.default]
-    policies = ["CM-01", "ED-01"]
-
-    [profile.pr-gnome.strict]
-    policies = ["CM-01", "CM-02", "ED-01", "ED-02"]
-
-A profile may name only policies its own reviewer holds, with a subject
-the server renders and, for a checked policy, a check the server has. A
-profile's name is lower case letters, digits and hyphens. Every reviewer
-has `default`: where the file does not name it, it holds every policy
-of the reviewer the server answers, so a binding with no `profiles.toml`
-has one profile for each reviewer.
-
-A binding may record instead in `standards.toml` what each repository
-is held to, as the decision record "An adopter and an editor each
-change one file" (ADR 013) proposes, and the server makes both files
-from it:
+`standards.toml` records what each repository is held to, as the
+decision record "An adopter and an editor each change one file" (ADR
+013) decides, and the server makes each gnome's profiles and the pace
+layers from it:
 
     [gnome.repository]
     leave_out = ["CN-11"]
@@ -371,14 +311,42 @@ from it:
     every = "weekly"
     at = "SUN 23:30"
 
-A gnome's `leave_out` takes policies out of its `default` profile. A
-repository's `leave_out` makes a profile named for what it leaves out,
-such as `without-sc-02`. A periodic review that names a gnome in
-place of a reviewer runs on each repository where that gnome is set
-above `off`, so it names no repositories and no strictness, and its
-`spend` is allowed on each of those repositories, in dollars with no
-limit on turns. Each repository declares its own boundary on each
-clock layer that reads it.
+A profile is a named set of one gnome's policies, and a setting names
+the profile a gnome judges a repository by. Every gnome has `default`,
+which holds every policy of it the server answers. A gnome's
+`leave_out` takes policies out of its `default`. A repository's
+`leave_out` makes a profile named for what it leaves out, such as
+`without-sc-02`, for each of its gnomes that holds what it leaves out.
+A profile leaves out a policy the server cannot answer, such as one
+whose subject it does not render or a checked one without its check.
+
+`strictness` is a gnome's behaviour on the repository: `off`,
+`observe`, `advise` or `gate` (ADR 008).
+
+A pace layer is a group of the server's processes that run at one
+cadence. The server makes the `pull-request` layer, which an event
+fires, when the file names a repository: it judges each pull request
+and collects the conversation at close, and a repository that declares
+no boundary on it takes a settling window of `60s`. Each periodic
+review is a process on the layer named for its cadence, such as
+`weekly`, which a clock fires; the layer's default boundary is the
+`at` of its first periodic review, and each repository it reads
+declares its own boundary there. A periodic review's `spend` is
+allowed for each period, in dollars with no limit on turns.
+
+A periodic review may name a gnome in place of a reviewer, to review
+the whole repository by the gnome's doctrine. The server writes the
+review's brief: a fixed opening that says how to read the repository
+and how to report, the gnome's `periodic.md` if it has one, the
+gnome's doctrine, and the summary and instructions of each of its
+policies. It dispatches the brief to the runner the worker names
+(`REVIEW_RUNNER`), on each repository where the gnome is set above
+`off`, so the review names no repositories and no strictness of its
+own, and its `spend` is allowed on each of those repositories. The
+binding holds no reviewer directory for it, and the gnome needs no
+setting of its own for it. An allowance for the review names the gnome
+where it would name a reviewer. A gnome the deployment does not hold,
+or one with no doctrine, refuses the deployment.
 
 When a deployment that carries `standards.toml` is put in force, the
 server applies what the file changed since the deployment it replaces.
@@ -388,22 +356,29 @@ first deployment that carries the file applies all of it. A setting an
 operator makes on the settings page or with `bugflow set` stands until
 the file changes that repository, and the page shows the file's
 setting beside each that differs. `bugflow deploy-policies` prints a
-line for each change the server applied.
+line for each change the server applied. `bugflow standards` checks
+the file against the gnomes the binding holds, for its pipeline to
+run.
 
-A binding that carries `standards.toml` carries neither of the other
-two files: a deployment that carries either beside it is refused.
-`bugflow standards` checks the file against the gnomes the binding
-holds, for its pipeline to run, and exits 1 when the binding carries
-either file. The decision record leaves open whether the file belongs
-in the binding or in each repository it judges.
+The decision record keeps the file in the binding rather than in each
+repository it judges: one pull request changes a tenant's policy, and
+the server trusts one repository for each tenant rather than every
+judged repository's default branch.
 
-In a binding without `standards.toml`, which repositories a gnome
-judges is not the binding's: the server's operator sets each gnome on
-each repository to a behaviour and one of its profiles (ADR 008). A
-deployment that drops a profile a setting judges by is refused, unless
-its `standards.toml` moves that setting, as is one that gives a layer a cadence a
-boundary declared on it cannot take. `declarations.toml`, which named each
-repository's policies before, is refused.
+A binding without `standards.toml` is not refused. It has no pace
+layer, and each gnome has `default` alone; the server's operator sets
+each gnome on each repository (ADR 008). A deployment that drops a
+profile a setting judges by is refused, unless its `standards.toml`
+moves that setting, as is one that gives a layer a cadence a boundary
+declared on it cannot take.
+
+`profiles.toml` and `pace-layers.toml`, which a binding wrote by hand
+before ADR 013, are refused in a new deployment, whether or not
+`standards.toml` is beside them: record in `standards.toml` what they
+said, and the server makes them. `bugflow standards` exits 1 when the
+binding carries either. A deployment in force that carries them is
+still read, so a server restarts on it. `declarations.toml`, which
+named each repository's policies before ADR 008, is refused too.
 
 ## The editor
 
