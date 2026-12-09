@@ -26,6 +26,7 @@ Its subcommands include::
         [--tenant TENANT]
     bugflow settings [REPOSITORY]
     bugflow standards [BINDING_DIR] [--check]
+    bugflow unset REPOSITORY GNOME [--tenant TENANT]
     bugflow webhooks
     bugflow worker
 
@@ -74,14 +75,17 @@ archived is switched off. The worker does the same once a day.
 Exit status: 0 if every owner was listed. 1 if any could not be. 2 if a
 setting is missing.
 
-``set`` and ``settings`` write and read what each gnome does on each
+``set``, ``unset`` and ``settings`` write and read what each gnome does on each
 repository (ADR 008), in the database ``DATABASE_URL`` names. A setting
 is one tenant's (ADR 012): ``--tenant`` names it where two tenants hold
 the gnome, and a line names another tenant's gnome ``tenant/id``. ``set``
 sets one gnome on one repository to a BEHAVIOUR, ``off``, ``observe``,
 ``advise`` or ``gate``, judging by a PROFILE of the deployment in
-force, and records who set it. ``settings`` prints what is set. A
-repository is watched, judged and published to as its gnomes are set.
+force, and records who set it. ``unset`` removes a repository's setting
+of a gnome, which leaves it ``off`` there, and records who removed it:
+it is how a gnome no deployment holds any more leaves the settings.
+``settings`` prints what is set. A repository is watched, judged and
+published to as its gnomes are set.
 
 ``declare``, ``allow``, ``revoke``, ``cadence`` and ``declared`` write
 and read what a repository is reviewed under, in the database
@@ -223,7 +227,7 @@ from bugflow.apps.command.declaring import (
 )
 from bugflow.apps.command.repository_origins import apply_mapping, inventory
 from bugflow.apps.command.reproducing import run_reproduce
-from bugflow.apps.command.setting import run_set, run_settings
+from bugflow.apps.command.setting import run_set, run_settings, run_unset
 from bugflow.apps.command.standards import run_standards
 from bugflow.apps.command.trying import run_try
 from bugflow.apps.command.webhooks import (
@@ -297,6 +301,7 @@ DECLARING = (
     "revoke",
     "set",
     "settings",
+    "unset",
 )
 
 #: The subcommands a deployment runs as a service, and the name each
@@ -551,6 +556,19 @@ def _declaring_parsers(
         "--tenant",
         help="the tenant whose gnome it is. Omitted, the one tenant whose "
         "deployment in force holds the gnome; where two do, name one",
+    )
+    unset_gnome = commands.add_parser(
+        "unset",
+        help="remove a repository's setting of one gnome, which leaves it "
+        "off there; for a gnome no deployment holds any more",
+    )
+    unset_gnome.add_argument("repository", help=repository)
+    unset_gnome.add_argument("gnome", help="the gnome's reviewer id")
+    unset_gnome.add_argument(
+        "--tenant",
+        help="the tenant whose gnome it is. Omitted, the one tenant that "
+        "holds the gnome, in force or in the repository's settings; where "
+        "two do, name one",
     )
     settings = commands.add_parser(
         "settings", help="print what each gnome is set to on each repository"
@@ -946,6 +964,16 @@ def _declaring(args: argparse.Namespace, environ: Mapping[str, str]) -> int:
         return run_cadence(
             database_url, args.cadence, args.boundary, zone, build=build
         )
+    if args.command == "unset":
+        return run_unset(
+            database_url,
+            args.repository,
+            args.gnome,
+            checks_from(environ),
+            build,
+            tenant=args.tenant,
+        )
+
     if args.command == "set":
         return run_set(
             database_url,

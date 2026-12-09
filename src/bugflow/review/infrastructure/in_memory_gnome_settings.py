@@ -23,3 +23,6 @@ class InMemoryGnomeSettings:
         self._held[
             (setting.forge, setting.repo, setting.tenant, setting.gnome)
         ] = setting
+
+    def remove(self, forge: str, repo: str, tenant: str, gnome: str) -> None:
+        self._held.pop((forge, repo, tenant, gnome), None)

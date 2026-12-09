@@ -39,3 +39,11 @@ class TenantSettings:
                 "to save"
             )
         self._settings.save(setting)
+
+    def remove(self, forge: str, repo: str, tenant: str, gnome: str) -> None:
+        if tenant != self._tenant:
+            raise ValueError(
+                f"the setting of {tenant}/{gnome} on {forge}:{repo} is "
+                f"{tenant}'s, not {self._tenant}'s to remove"
+            )
+        self._settings.remove(forge, repo, tenant, gnome)
