@@ -257,7 +257,8 @@ def deployment_check(
 class Deploying:
     """What deploys: the use case, and where deployments are kept, which
     answers what is in force. Given ``standards``, ``execute`` applies
-    what a deployment's ``standards.toml`` changed once it is in force."""
+    what a deployment's ``standards.toml`` changed once it is in force,
+    and removes the tenant's settings of each gnome it does not hold."""
 
     deploy: DeployPoliciesUseCase
     deployments: PolicyDeploymentRepository
@@ -268,8 +269,9 @@ class Deploying:
         self, request: DeployPoliciesRequest
     ) -> DeployPoliciesResponse:
         """Deploy, then apply what the deployment's standards.toml
-        changed since the one it replaced. The answer lists what was
-        applied."""
+        changed since the one it replaced, and remove the tenant's
+        settings of each gnome it does not hold. The answer lists what
+        was applied and removed."""
         before = self.deployments.in_force(request.tenant)
         answered = self.deploy.execute(request)
         if self.standards is None or answered.outcome != "deployed":
@@ -280,15 +282,19 @@ class Deploying:
         changed = changes(
             wanted_of(before, self.checks), wanted_of(now, self.checks)
         )
-        if not changed:
-            return answered
         profiles = parse_deployment(now, self.checks, JUDGED_SUBJECTS).profiles
-        applied = self.standards.apply(
-            changed,
-            request.tenant,
-            profiles,
-            f"{STANDARDS} at {now.repository}@{now.commit[:12]}",
+        where = f"{now.repository}@{now.commit[:12]}"
+        applied = (
+            self.standards.apply(
+                changed, request.tenant, profiles, f"{STANDARDS} at {where}"
+            )
+            if changed
+            else ()
+        ) + self.standards.forget(
+            request.tenant, tuple(profiles), f"the deployment {where}"
         )
+        if not applied:
+            return answered
         return answered.model_copy(update={"applied": applied})
 
 
