@@ -99,9 +99,12 @@ operator who holds the server's settings role. Each change is a fact
 in the journal, saying who made it.
 
 `bugflow unset` removes a repository's setting of a gnome, which leaves
-the gnome `off` there. A gnome that no deployment holds any more keeps
-its rows until they are removed, so this is how it leaves the settings.
-The removal is a fact like a change, with `held` false.
+the gnome `off` there. The removal is a fact like a change, with `held`
+false. A deployment put in force removes its tenant's settings of each
+gnome it does not hold, which are all `off`, so a gnome that leaves the
+binding leaves the settings with it. `unset` is for what a deployment
+does not remove: another tenant's setting, or one left from before
+tenants.
 
 ### What follows from the settings
 

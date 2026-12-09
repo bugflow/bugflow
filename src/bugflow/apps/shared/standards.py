@@ -45,8 +45,10 @@ from bugflow.review.domain.services.spend_bindings import (
 )
 from bugflow.review.dtos.declare_allowance import DeclareAllowanceRequest
 from bugflow.review.dtos.set_gnome import SetGnomeRequest
+from bugflow.review.dtos.unset_gnome import UnsetGnomeRequest
 from bugflow.review.usecases.declare_allowance import DeclareAllowanceUseCase
 from bugflow.review.usecases.set_gnome import SetGnomeUseCase
+from bugflow.review.usecases.unset_gnome import UnsetGnomeUseCase
 from bugflow.shared.domain.models.journal_entry import JournalEntry
 from bugflow.shared.domain.services.clock import ClockService
 from bugflow.shared.domain.services.recording import RecordingService
@@ -157,6 +159,15 @@ class StandardsApplier:
         self._boundaries = boundaries
         self._journal = journal
         self._clock = clock
+
+    def forget(
+        self, tenant: str, held: Collection[str], by: str
+    ) -> tuple[str, ...]:
+        """Remove the tenant's settings of each gnome not in ``held``,
+        as ``forget_dropped`` does."""
+        return forget_dropped(
+            self._settings, self._journal, self._clock, tenant, held, by
+        )
 
     def apply(
         self,
@@ -281,6 +292,44 @@ class StandardsApplier:
                 LayerBoundary(forge=forge, repo=repo, layer=layer, boundary=at)
             )
         return True
+
+
+def forget_dropped(
+    settings: GnomeSettingsService,
+    journal: RecordingService,
+    clock: ClockService,
+    tenant: str,
+    held: Collection[str],
+    by: str,
+) -> tuple[str, ...]:
+    """Remove the tenant's settings of each gnome its deployment in
+    force does not hold, and return a line for each (ADR 008). Such a
+    setting is ``off``, since a deployment that drops a gnome set above
+    ``off`` is refused, so removing it changes what nothing judges; it
+    is the record of a gnome that has left the binding. Another
+    tenant's settings are its own deployment's to remove."""
+    unset = UnsetGnomeUseCase(settings, journal, clock, uuid.uuid4().hex)
+    said: list[str] = []
+    for one in settings.settings():
+        if one.tenant != tenant or one.gnome in held:
+            continue
+        if one.behaviour != "off":
+            continue
+        answered = unset.execute(
+            UnsetGnomeRequest(
+                forge=one.forge,
+                repo=one.repo,
+                gnome=one.gnome,
+                tenant=tenant,
+                set_by=by,
+            )
+        )
+        if answered.changed:
+            said.append(
+                f"unset {_where(one.forge, one.repo)} {one.gnome}, which "
+                "the deployment does not hold"
+            )
+    return tuple(said)
 
 
 def _where(forge: str, repo: str) -> str:
