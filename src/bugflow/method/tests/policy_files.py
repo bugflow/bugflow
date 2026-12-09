@@ -1,6 +1,6 @@
 """File texts for tests of deployments: one valid manifest, policy,
-topology and doctrine, with invented names, and a helper that writes
-them to a directory laid out as a policy repository is."""
+standards file and doctrine, with invented names, and a helper that
+writes them to a directory laid out as a policy repository is."""
 
 from pathlib import Path
 
@@ -31,6 +31,8 @@ Judge whether the description says what changed.
 Not measured.
 """
 
+#: A pace-layers.toml, which a deployment in force may carry and a new
+#: one may not (ADR 013).
 TOPOLOGY = """\
 [process.evaluate-pull-request]
 subject = "pull request"
@@ -39,6 +41,13 @@ judges = true
 [layer.pull-request]
 cadence = "event"
 processes = ["evaluate-pull-request"]
+"""
+
+#: A standards.toml that holds one repository to the reviewer, from
+#: which the server makes the pull request layer and the profiles.
+STANDARDS = """\
+[repository."example/docs"]
+gnomes = ["prose"]
 """
 
 DOCTRINE = "**EX-1.** A description says what changed.\n"
@@ -79,11 +88,21 @@ SKILL = "prose/skills/prose-write/references"
 
 #: The files a server reads, by path, all valid.
 READ = {
-    "pace-layers.toml": TOPOLOGY,
+    "standards.toml": STANDARDS,
     "prose/reviewer.md": MANIFEST,
     f"{REFERENCES}/policies/P-01-example.md": POLICY,
     f"{REFERENCES}/doctrine/01-voice.md": DOCTRINE,
 }
+
+#: The reviewer's files alone: a binding without standards.toml, which
+#: makes no pace layer.
+GNOMES = {
+    path: text for path, text in READ.items() if path != "standards.toml"
+}
+
+#: The files of a deployment in force sent before ADR 013, which
+#: carries the pace layers in place of the standards.
+IN_FORCE = GNOMES | {"pace-layers.toml": TOPOLOGY}
 
 #: Files a policy repository may also hold, which are not sent.
 NOT_READ = {

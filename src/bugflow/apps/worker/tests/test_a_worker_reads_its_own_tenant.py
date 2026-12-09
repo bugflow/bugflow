@@ -14,7 +14,6 @@ from bugflow.apps.worker.review import (
     watched_in,
 )
 from bugflow.apps.worker.tests.deployed import (
-    DEFAULTED,
     FILES,
     PROSE,
     WIDGETS,
@@ -39,9 +38,8 @@ GADGETS = ("github", "example-org/gadgets")
 #: Brand's deployment: one reviewer, site, on the
 #: pull-request layer alone, at the same cadence as the other tenant's.
 SITE = {
-    "pace-layers.toml": DEFAULTED.split("[process.security-stocktake]")[0]
-    + '[layer.pull-request]\ncadence = "event"\ndefault_boundary = "60s"\n'
-    'processes = ["evaluate-pull-request"]\n',
+    "standards.toml": '[repository."example-org/gadgets"]\n'
+    'gnomes = ["site", "prose"]\nstrictness = "observe"\n',
     "site/reviewer.md": PROSE.replace("prose", "site"),
     f"{REFERENCES.replace('prose', 'site')}/policies/P-01-example.md": FILES[
         f"{REFERENCES}/policies/P-01-example.md"

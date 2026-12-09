@@ -28,7 +28,14 @@ SECOND = {
     ),
 }
 
-PROFILES = '[profile.prose.strict]\npolicies = ["P-01"]\n'
+#: Standards that leave P-02 out on another repository, which makes
+#: prose a second profile, without-p-02.
+STRICT = """\
+[repository."example/elsewhere"]
+gnomes = ["prose"]
+strictness = "off"
+leave_out = ["P-02"]
+"""
 
 
 def install(
@@ -53,16 +60,19 @@ def install(
 
 
 def held(database_url: str) -> list[tuple[str, str, str, str]]:
+    """The settings of example/widgets, which the binding's standards.toml
+    does not name."""
     return [
         (one.repo, one.gnome, one.behaviour, one.profile)
         for one in SqlAlchemyGnomeSettings(database_url).settings()
+        if one.repo == "example/widgets"
     ]
 
 
 def test_setting_a_gnome_records_it_and_says_what_is_held(
     tmp_path: Path, database_url: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    install(tmp_path, database_url, {"profiles.toml": PROFILES})
+    install(tmp_path, database_url, {"standards.toml": STRICT})
     environ = {"DATABASE_URL": database_url}
     capsys.readouterr()
 
@@ -75,7 +85,7 @@ def test_setting_a_gnome_records_it_and_says_what_is_held(
                 "prose",
                 "advise",
                 "--profile",
-                "strict",
+                "without-p-02",
             ],
             environ,
         )
@@ -84,10 +94,11 @@ def test_setting_a_gnome_records_it_and_says_what_is_held(
 
     printed = capsys.readouterr().out
     assert (
-        "github:example/widgets prose advise strict, set by host:" in printed
+        "github:example/widgets prose advise without-p-02, set by host:"
+        in printed
     )
     assert held(database_url) == [
-        ("example/widgets", "prose", "advise", "strict")
+        ("example/widgets", "prose", "advise", "without-p-02")
     ]
     engine = sa.create_engine(engine_url(database_url))
     with engine.connect() as connection:
@@ -95,7 +106,9 @@ def test_setting_a_gnome_records_it_and_says_what_is_held(
             sa.select(
                 gnome_setting_change.c.behaviour,
                 gnome_setting_change.c.was_behaviour,
-            ).order_by(gnome_setting_change.c.behaviour)
+            )
+            .where(gnome_setting_change.c.set_by.startswith("host:"))
+            .order_by(gnome_setting_change.c.behaviour)
         ).all()
     assert [tuple(one) for one in changes] == [
         ("advise", "observe"),
@@ -106,29 +119,43 @@ def test_setting_a_gnome_records_it_and_says_what_is_held(
 def test_a_gnome_keeps_its_profile_when_only_its_behaviour_is_set(
     tmp_path: Path, database_url: str
 ) -> None:
-    install(tmp_path, database_url, {"profiles.toml": PROFILES})
+    install(tmp_path, database_url, {"standards.toml": STRICT})
     environ = {"DATABASE_URL": database_url}
     run(
-        ["set", "example/widgets", "prose", "observe", "--profile", "strict"],
+        [
+            "set",
+            "example/widgets",
+            "prose",
+            "observe",
+            "--profile",
+            "without-p-02",
+        ],
         environ,
     )
 
     assert run(["set", "example/widgets", "prose", "gate"], environ) == 0
 
     assert held(database_url) == [
-        ("example/widgets", "prose", "gate", "strict")
+        ("example/widgets", "prose", "gate", "without-p-02")
     ]
 
 
 def test_a_gnome_set_on_again_whose_profile_is_gone_is_given_default(
     tmp_path: Path, database_url: str
 ) -> None:
-    """Switched off, the gnome held strict in place no longer, so a
+    """Switched off, the gnome held without-p-02 in place no longer, so a
     deployment without it went in force (ADR 008)."""
-    install(tmp_path, database_url, {"profiles.toml": PROFILES})
+    install(tmp_path, database_url, {"standards.toml": STRICT})
     environ = {"DATABASE_URL": database_url}
     run(
-        ["set", "example/widgets", "prose", "observe", "--profile", "strict"],
+        [
+            "set",
+            "example/widgets",
+            "prose",
+            "observe",
+            "--profile",
+            "without-p-02",
+        ],
         environ,
     )
     assert run(["set", "example/widgets", "prose", "off"], environ) == 0
@@ -189,7 +216,7 @@ def test_a_gnome_two_tenants_hold_is_set_for_the_tenant_named(
     """Two tenants hold prose (ADR 012). Unnamed, the tenant cannot be
     told, so the setting is refused; named, it is that tenant's, and a
     line names the gnome for its tenant."""
-    install(tmp_path, database_url, {"profiles.toml": PROFILES})
+    install(tmp_path, database_url, {"standards.toml": STRICT})
     environ = {"DATABASE_URL": database_url}
     assert (
         run(
@@ -238,6 +265,7 @@ def test_a_gnome_two_tenants_hold_is_set_for_the_tenant_named(
     assert [
         (one.tenant, one.gnome)
         for one in SqlAlchemyGnomeSettings(database_url).settings()
+        if one.repo == "example/widgets"
     ] == [("brand", "prose")]
 
 
@@ -271,7 +299,9 @@ def test_unsetting_a_gnome_no_deployment_holds_removes_its_setting(
                 gnome_setting_change.c.behaviour,
                 gnome_setting_change.c.was_behaviour,
                 gnome_setting_change.c.held,
-            ).order_by(gnome_setting_change.c.held)
+            )
+            .where(gnome_setting_change.c.set_by.startswith("host:"))
+            .order_by(gnome_setting_change.c.held)
         ).all()
     assert [tuple(one) for one in changes] == [
         ("off", "off", False),
@@ -313,6 +343,7 @@ def test_unset_removes_the_setting_the_repository_has_not_the_one_in_force(
     assert [
         (one.tenant, one.behaviour)
         for one in SqlAlchemyGnomeSettings(database_url).settings()
+        if one.repo == "example/widgets"
     ] == [("brand", "observe")]
 
     assert run(["unset", *widgets], environ) == 0

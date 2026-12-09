@@ -16,16 +16,18 @@ owner.
 | Repository | Holds | Changed by |
 |---|---|---|
 | A gnome | One doctrine, with its policies, cases, checks and skill | Whoever maintains the standard |
-| A binding | Which gnomes, at which commits, and the profiles of each: named sets of its policies | Whoever decides what an organisation is reviewed for |
+| A binding | Which gnomes, at which commits, and what each repository is held to | Whoever decides what an organisation is reviewed for |
 | A deployment | The composition and the settings of one server | Whoever operates the server |
 
 A gnome names no server and no repository under review. A binding
-holds a copy of each gnome it pins, fetched at one commit, and two
-files of its own: `pace-layers.toml` and `profiles.toml`. It may also
+holds a copy of each gnome it pins, fetched at one commit, and a file
+of its own, `standards.toml`, which says what each repository is held
+to; the server makes each gnome's profiles and the pace layers from
+it. It may also
 carry an editor, `pr-comment-editor.md` and the examples under `pr-comment-editor/examples/`,
 which writes each review comment from the server's draft. One
 repository may be a gnome and a binding at once, which is the smallest
-arrangement: its reviewers and the two files sit side by side.
+arrangement: its reviewers and `standards.toml` sit side by side.
 
 The repositories under review are a fourth kind. They hold nothing of
 the server's. A webhook on each is the only thing a server adds to one.
@@ -152,15 +154,15 @@ belongs to a model, so each class has a queue and a limit of its own.
 | What | Where it is declared | By whom |
 |---|---|---|
 | The services, their settings and their secrets | The deployment repository and the host | The operator |
-| Which repositories the server watches | The database: each a gnome judges, by `bugflow set` | The operator |
+| Which repositories the server watches | The database: each a gnome judges, set by `standards.toml` or `bugflow set` | The binding's owner or the operator |
 | A webhook on each watched repository | The forge, by `bugflow webhooks` | The operator |
 | A credential that reads pull requests and writes comments, labels and statuses: a GitHub App installed on the watched repositories, or a token | The worker's settings | The operator |
 | A model for each class a policy names | The proxy's `config.yaml` and its keys | The operator |
 | A policy deployment in force | The binding repository, through its pipeline | The binding's owner |
-| The profiles of each gnome | `profiles.toml` in the binding | The binding's owner |
-| Which gnomes judge and publish on each repository, and by which profile | The database, by `bugflow set` | The operator |
-| Where each repository's period begins on each layer | The database, by `bugflow declare --boundary` | The operator |
-| What a review may spend | The database, by `bugflow allow` | The operator |
+| The profiles of each gnome, and when periodic reviews run | `standards.toml` in the binding | The binding's owner |
+| Which gnomes judge and publish on each repository, and by which profile | `standards.toml`, or the database by `bugflow set`, which stands until the file changes | The binding's owner, or the operator |
+| Where each repository's period begins on each layer | `standards.toml` for a periodic review, or the database by `bugflow declare --boundary` | The binding's owner, or the operator |
+| What a review may spend | `standards.toml`, or the database by `bugflow allow` | The binding's owner, or the operator |
 
 Two of these stop a worker rather than a review. A worker does not
 start while a watched repository lacks a boundary on a layer the
@@ -209,8 +211,7 @@ flowchart TD
     end
     subgraph binding["A binding: one repository"]
         copies["a copy of each gnome,<br/>at a pinned commit"]
-        profiles["profiles.toml:<br/>named sets of a gnome's policies"]
-        pace["pace-layers.toml:<br/>process × cadence"]
+        standards["standards.toml:<br/>what each repository is held to,<br/>from which the server makes<br/>profiles and pace layers"]
     end
     subgraph server["A server"]
         deployment[("the deployment in force:<br/>a binding at one commit")]
@@ -297,17 +298,23 @@ calibration, glossary, editor.
 - A binding's declarations.toml is refused.
 - A deployment in force that carries declarations.toml is read without
   it.
-- A binding's profiles.toml names sets of a reviewer's policies.
-- A reviewer the binding names no default profile for has one of every
-  policy of it the server answers.
-- A binding's pace-layers.toml pairs processes with cadences.
 - The server makes a binding's pace layers and profiles from its
   standards.toml.
+- A gnome's leave_out in standards.toml takes policies out of its
+  default profile, and a repository's makes a profile without them.
+- standards.toml makes the pull request layer for the repositories it
+  names, and a clock layer for each cadence its periodic reviews run at.
+- A binding without standards.toml gives each reviewer one profile,
+  default, of every policy of it the server answers.
 - A deployment put in force applies what its standards.toml changed to
   the settings, allowances and boundaries.
 - A setting an operator made stands until standards.toml changes it.
-- A binding that carries standards.toml and a file the server makes from
-  it is refused.
+- A new deployment that carries profiles.toml or pace-layers.toml is
+  refused.
+- A deployment in force that carries profiles.toml or pace-layers.toml
+  is read with them.
+- A new deployment without standards.toml, which carries neither
+  profiles.toml nor pace-layers.toml, is accepted.
 - The commit a binding pins a gnome at is the ref a garden declares it
   at. Not tested here: held by the maintainer of the binding and the
   garden.

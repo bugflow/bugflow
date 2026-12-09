@@ -17,25 +17,24 @@ from bugflow.method.infrastructure.policy_deployment_parsing import (
     parse_deployment,
 )
 from bugflow.method.infrastructure.policy_files import parse_policy
-from bugflow.method.tests.policy_files import DOCTRINE, POLICY, READ
+from bugflow.method.tests.policy_files import (
+    DOCTRINE,
+    POLICY,
+    READ,
+    STANDARDS,
+)
 
-TOPOLOGY = """\
-[process.evaluate-pull-request]
-subject = "pull request"
-judges = true
-
-[process.review-documents]
-subject = "range"
+#: The binding's standards, with a weekly review of each repository by
+#: the prose gnome's doctrine.
+REVIEWED = (
+    STANDARDS
+    + """
+[periodic.review-documents]
 gnome = "prose"
-
-[layer.pull-request]
-cadence = "event"
-processes = ["evaluate-pull-request"]
-
-[layer.weekly]
-cadence = "weekly"
-processes = ["review-documents"]
+every = "weekly"
+at = "SUN 23:30"
 """
+)
 
 PERIODIC = "Read every Markdown file under docs/.\n"
 
@@ -74,8 +73,7 @@ def test_a_gnome_with_no_periodic_file_is_given_the_opening_alone() -> None:
 def test_a_deployment_carries_each_reviewers_periodic_file() -> None:
     parsed = parse_deployment(
         deployment(
-            READ
-            | {"pace-layers.toml": TOPOLOGY, "prose/periodic.md": PERIODIC}
+            READ | {"standards.toml": REVIEWED, "prose/periodic.md": PERIODIC}
         )
     )
     assert parsed.periodic == {"prose": PERIODIC}
@@ -87,11 +85,15 @@ def test_a_deployment_carries_each_reviewers_periodic_file() -> None:
     ("files", "refusal"),
     [
         (
-            {"pace-layers.toml": TOPOLOGY.replace('"prose"', '"security"')},
-            "names the gnome security, which the deployment does not hold",
+            {
+                "standards.toml": REVIEWED.replace(
+                    'gnome = "prose"', 'gnome = "security"'
+                )
+            },
+            "names security, which is not a gnome of the binding",
         ),
         (
-            {"pace-layers.toml": TOPOLOGY, "prose/doctrine/01-voice.md": None},
+            {"standards.toml": REVIEWED, "prose/doctrine/01-voice.md": None},
             "names the gnome prose, which has no doctrine",
         ),
     ],

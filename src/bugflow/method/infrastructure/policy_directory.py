@@ -22,6 +22,8 @@ from bugflow.method.domain.models.policy_deployment import (
 )
 
 #: The files of a deployment, as patterns from the top of the directory.
+#: The retired files are sent too, so that the server refuses a binding
+#: that carries one and says why.
 PATTERNS = (
     "standards.toml",
     "pace-layers.toml",

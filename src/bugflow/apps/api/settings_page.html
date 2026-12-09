@@ -173,12 +173,12 @@ function definedIn() {
   if (!deployments.length) return;
   if (deployments.length === 1) {
     where.append("Each gnome, its profiles and their policies are defined in " +
-      "the policy deployment in force: profiles.toml and the gnomes' " +
+      "the policy deployment in force: standards.toml and the gnomes' " +
       "directories in ", deploymentLink(deployments[0]), ".");
     return;
   }
   where.append("Each gnome, its profiles and their policies are defined in " +
-    "its tenant's policy deployment in force: profiles.toml and the " +
+    "its tenant's policy deployment in force: standards.toml and the " +
     "gnomes' directories in ");
   deployments.forEach((deployment, index) => {
     if (index) where.append(index === deployments.length - 1 ? " and " : ", ");

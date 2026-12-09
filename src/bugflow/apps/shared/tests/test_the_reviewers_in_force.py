@@ -164,14 +164,12 @@ def test_a_gnome_two_tenants_hold_is_named_for_each() -> None:
     assert set(everyone.gnomes) == {"prose", "brand/prose"}
 
 
-PERIODIC_TOPOLOGY = """\
-[process.review-documents]
-subject = "range"
+#: A weekly review of each repository by the prose gnome's doctrine.
+PERIODIC = """\
+[periodic.review-documents]
 gnome = "prose"
-
-[layer.weekly]
-cadence = "weekly"
-processes = ["review-documents"]
+every = "weekly"
+at = "SUN 23:30"
 """
 
 
@@ -185,7 +183,7 @@ def test_the_reviewers_in_force_write_a_gnomes_periodic_brief() -> None:
                 for path, text in (
                     READ
                     | {
-                        "pace-layers.toml": PERIODIC_TOPOLOGY,
+                        "standards.toml": PERIODIC,
                         "prose/periodic.md": "Read docs/ only.\n",
                     }
                 ).items()

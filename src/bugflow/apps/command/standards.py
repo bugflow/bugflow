@@ -2,11 +2,12 @@
 013), which ``standards_file`` reads, against the gnomes the binding
 holds.
 
-The server makes ``profiles.toml`` and ``pace-layers.toml`` from the
+The server makes each gnome's profiles and the pace layers from the
 file, and applies the settings, allowances and boundaries it asks for
-when its deployment is put in force. A binding carries neither file:
-the server refuses a deployment that carries one beside
-``standards.toml``. The command writes nothing and changes no database.
+when its deployment is put in force. A binding carries neither
+``profiles.toml`` nor ``pace-layers.toml``: the server refuses a new
+deployment that carries one. The command writes nothing and changes no
+database.
 """
 
 import sys

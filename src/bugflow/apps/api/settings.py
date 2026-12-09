@@ -134,7 +134,7 @@ class GnomeAbout(BaseModel):
 
 
 class DeploymentState(BaseModel):
-    """One tenant's policy deployment in force, whose profiles.toml
+    """One tenant's policy deployment in force, whose standards.toml
     defines that tenant's gnomes' profiles."""
 
     model_config = ConfigDict(frozen=True)

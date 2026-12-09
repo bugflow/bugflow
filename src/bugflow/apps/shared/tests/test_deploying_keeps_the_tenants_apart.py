@@ -7,6 +7,10 @@ import pytest
 
 from bugflow.apps.shared.deploying import Deploying, deploying_with
 from bugflow.method.domain.errors import PolicyDeploymentError
+from bugflow.method.domain.models.policy_deployment import (
+    DeployedFile,
+    PolicyDeployment,
+)
 from bugflow.method.dtos.deploy_policies import (
     DeployPoliciesRequest,
     PolicyFile,
@@ -14,7 +18,7 @@ from bugflow.method.dtos.deploy_policies import (
 from bugflow.method.infrastructure.in_memory_policy_deployments import (
     InMemoryPolicyDeployments,
 )
-from bugflow.method.tests.policy_files import READ, TOPOLOGY
+from bugflow.method.tests.policy_files import IN_FORCE, READ, TOPOLOGY
 from bugflow.review.domain.models.gnome_setting import GnomeSetting
 from bugflow.review.infrastructure.in_memory_gnome_settings import (
     InMemoryGnomeSettings,
@@ -31,8 +35,12 @@ SITE = {
     path.replace("prose", "site"): text.replace("prose", "site")
     for path, text in READ.items()
 }
+#: A binding whose standards make prose a second profile, which leaves
+#: P-01 out on another repository.
 STRICT = READ | {
-    "profiles.toml": '[profile.prose.strict]\npolicies = ["P-01"]\n'
+    "standards.toml": READ["standards.toml"]
+    + '\n[repository."example/elsewhere"]\ngnomes = ["prose"]\n'
+    + 'leave_out = ["P-01"]\n'
 }
 
 
@@ -85,19 +93,31 @@ def test_a_reviewer_of_its_own_is_taken() -> None:
 
 
 def test_a_layer_another_tenant_runs_at_another_cadence_is_refused() -> None:
+    """The server makes each layer at the cadence it is named for, so
+    only a deployment in force sent before ADR 013, whose
+    pace-layers.toml named its layers, can give one another."""
     fixture = Fixture()
-    fixture.deploy("default", READ)
-    weekly = SITE | {
+    weekly = IN_FORCE | {
         "pace-layers.toml": TOPOLOGY.replace(
             'cadence = "event"', 'cadence = "weekly"'
         )
     }
+    fixture.deployments.deploy(
+        PolicyDeployment(
+            repository=OURS,
+            commit="c1",
+            files=tuple(
+                DeployedFile(path=path, text=text)
+                for path, text in weekly.items()
+            ),
+        )
+    )
     with pytest.raises(
         PolicyDeploymentError,
-        match="pull-request runs at the event cadence for default and at "
-        "the weekly cadence here",
+        match="pull-request runs at the weekly cadence for default and at "
+        "the event cadence here",
     ):
-        fixture.deploy("brand", weekly)
+        fixture.deploy("brand", SITE)
 
 
 def test_a_setting_of_another_tenants_gnome_does_not_hold_a_deployment() -> (
@@ -112,12 +132,14 @@ def test_a_setting_of_another_tenants_gnome_does_not_hold_a_deployment() -> (
             repo="example-org/widgets",
             gnome="prose",
             behaviour="observe",
-            profile="strict",
+            profile="without-p-01",
         )
     )
     fixture.deploy("default", STRICT)
     assert fixture.deploy("brand", READ) == "deployed"
-    with pytest.raises(PolicyDeploymentError, match="sets prose to strict"):
+    with pytest.raises(
+        PolicyDeploymentError, match="sets prose to without-p-01"
+    ):
         fixture.deploy("default", READ, commit="c2")
 
 

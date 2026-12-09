@@ -36,8 +36,12 @@ from bugflow.review.infrastructure.in_memory_layer_boundaries import (
 from bugflow.shared.infrastructure.in_memory_journal import InMemoryJournal
 
 REPOSITORY = "example-org/pull-request-policies"
+#: A binding whose standards make prose a second profile, which leaves
+#: P-01 out on another repository.
 STRICT = READ | {
-    "profiles.toml": '[profile.prose.strict]\npolicies = ["P-01"]\n'
+    "standards.toml": READ["standards.toml"]
+    + '\n[repository."example/elsewhere"]\ngnomes = ["prose"]\n'
+    + 'leave_out = ["P-01"]\n'
 }
 
 
@@ -73,7 +77,7 @@ class Fixture:
         ).outcome
 
 
-def prose(behaviour: Behaviour, profile: str = "strict") -> GnomeSetting:
+def prose(behaviour: Behaviour, profile: str = "without-p-01") -> GnomeSetting:
     return GnomeSetting(
         forge="github",
         repo="example-org/widgets",
@@ -94,7 +98,7 @@ def test_a_deployment_that_drops_a_profile_in_use_is_refused(
 
     with pytest.raises(
         PolicyDeploymentError,
-        match="github:example-org/widgets sets prose to strict",
+        match="github:example-org/widgets sets prose to without-p-01",
     ):
         fixture.deploy("c2", check_only=check_only)
 

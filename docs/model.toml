@@ -150,19 +150,19 @@ text = "A deployment in force that carries declarations.toml is read without it.
 
 [[requirement]]
 group = "Binding"
-text = "A binding's profiles.toml names sets of a reviewer's policies."
-
-[[requirement]]
-group = "Binding"
-text = "A reviewer the binding names no default profile for has one of every policy of it the server answers."
-
-[[requirement]]
-group = "Binding"
-text = "A binding's pace-layers.toml pairs processes with cadences."
-
-[[requirement]]
-group = "Binding"
 text = "The server makes a binding's pace layers and profiles from its standards.toml."
+
+[[requirement]]
+group = "Binding"
+text = "A gnome's leave_out in standards.toml takes policies out of its default profile, and a repository's makes a profile without them."
+
+[[requirement]]
+group = "Binding"
+text = "standards.toml makes the pull request layer for the repositories it names, and a clock layer for each cadence its periodic reviews run at."
+
+[[requirement]]
+group = "Binding"
+text = "A binding without standards.toml gives each reviewer one profile, default, of every policy of it the server answers."
 
 [[requirement]]
 group = "Binding"
@@ -174,7 +174,15 @@ text = "A setting an operator made stands until standards.toml changes it."
 
 [[requirement]]
 group = "Binding"
-text = "A binding that carries standards.toml and a file the server makes from it is refused."
+text = "A new deployment that carries profiles.toml or pace-layers.toml is refused."
+
+[[requirement]]
+group = "Binding"
+text = "A deployment in force that carries profiles.toml or pace-layers.toml is read with them."
+
+[[requirement]]
+group = "Binding"
+text = "A new deployment without standards.toml, which carries neither profiles.toml nor pace-layers.toml, is accepted."
 
 [[requirement]]
 group = "Binding"

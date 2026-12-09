@@ -176,19 +176,14 @@ async def until(happened: object, what: str) -> None:
     raise AssertionError(f"the worker never {what}")
 
 
-#: The pull request layer alone. A layer on a clock would have the
-#: worker schedule a stocktake for the watched repository, which the
-#: time-skipping test server does not answer.
+#: Standards that make the pull request layer alone. A layer on a clock
+#: would have the worker schedule a stocktake for the watched
+#: repository, which the time-skipping test server does not answer.
 ON_AN_EVENT = {
-    "pace-layers.toml": """\
-[process.evaluate-pull-request]
-subject = "pull request"
-judges = true
-
-[layer.pull-request]
-cadence = "event"
-processes = ["evaluate-pull-request"]
-default_boundary = "60s"
+    "standards.toml": """\
+[repository."example-org/widgets"]
+gnomes = ["prose"]
+strictness = "observe"
 """
 }
 
