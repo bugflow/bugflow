@@ -308,10 +308,13 @@ reviewing under it.
 
 ## Before the first review
 
-A policy deployment says how to review. It does not say which
-repositories are reviewed, what is published to them, or what a review
-may spend. An operator declares those in the database, once for each
-repository, after the first deployment is in force.
+A policy deployment says how to review. Its binding's `standards.toml`
+may also say which repositories are reviewed, what is published to
+them, and what a review may spend, and the server applies that when
+the deployment is put in force ([The policy
+package](policy-package.md), "The binding"). An operator declares in
+the database what the file does not say, once for each repository,
+after the first deployment is in force, and may override what it says.
 
 The commands below run on the host, in the `migrate` service's
 container, which has the database's address:
@@ -328,9 +331,12 @@ repository on GitHub, and `forgejo:OWNER/NAME` is one on a Forgejo.
 
    Once a deployment is in force, the worker does not start until
    every repository a gnome judges has a boundary on every layer the
-   deployment's `pace-layers.toml` holds, declared here or given by the
-   layer's `default_boundary`. It says which are missing and stops, and
-   Compose starts it again.
+   deployment holds, declared here or given by the layer's default.
+   Each layer the server makes from `standards.toml` has one: `60s` on
+   `pull-request`, and the `at` of its first periodic review on a
+   layer a clock fires. A deployment in force sent before the server
+   made the layers may hold one without a default. The worker says
+   which boundaries are missing and stops, and Compose starts it again.
 
    For a layer an event fires, the boundary is the window a burst of
    deliveries settles in, in seconds: with `60s`, five pushes inside a
@@ -346,9 +352,9 @@ repository on GitHub, and `forgejo:OWNER/NAME` is one on a Forgejo.
 
        bugflow set OWNER/NAME GNOME BEHAVIOUR [--profile PROFILE]
 
-   GNOME is a reviewer's id, and PROFILE one of its profiles in the
-   binding's `profiles.toml`, `default` if left out. BEHAVIOUR is one
-   of:
+   GNOME is a reviewer's id, and PROFILE one of the profiles the server
+   made for it from the binding's `standards.toml`, `default` if left
+   out. BEHAVIOUR is one of:
 
    - `off`: the gnome judges nothing. A gnome with no setting is off.
    - `observe`: its findings are recorded and nothing of it reaches the

@@ -10,7 +10,11 @@ deployment that carries the file and a hand-written `profiles.toml` or
 `pace-layers.toml` that differs from what the file makes is refused.
 Amended, 2026-12-09: a new deployment that carries either file beside
 `standards.toml` is refused, and `bugflow standards` checks the file
-and writes nothing.
+and writes nothing. Amended, 2026-12-10: a new deployment that carries
+`profiles.toml` or `pace-layers.toml` is refused whether or not
+`standards.toml` is beside it, and a deployment in force that carries
+either is still read. `standards.toml` stays in the binding, and a
+binding without it is not refused.
 
 ## Context
 
@@ -90,14 +94,14 @@ each repository to:
   `governs` leaves the manifest.
 - `leave_out` names the policies a repository is not judged by. The
   server makes the profile from it. `profiles.toml` is no longer
-  written by hand.
+  written by hand, and a binding that carries it is refused.
 - A periodic review names a gnome, the repositories it reads, when it
   runs and what it may spend. The server builds the reviewer's brief
   from the gnome's doctrine and policies, so no reviewer directory is
   written or copied, and it needs no setting of its own.
 - The pull request layer, each clock layer, the boundaries and the
   allowances are made from these lines. `pace-layers.toml` is no
-  longer written by hand.
+  longer written by hand, and a binding that carries it is refused.
 
 A setting made on the settings page or with `bugflow set` overrides
 the file for that repository until the file changes, so an operator
@@ -161,13 +165,22 @@ decided. The database keeps an operator's override, and a difference
 between the two is shown, not silently kept.
 
 A deployment carrying `profiles.toml` or `pace-layers.toml` without
-`standards.toml` is still read for one release, then refused.
+`standards.toml` was read for one release. A new deployment that
+carries either is now refused, with or without `standards.toml`, and
+the refusal says to record in `standards.toml` what the file said. A
+deployment in force that carries either is still read, so a server
+restarts on it until its binding sends another.
 
-Two questions are open:
+`standards.toml` stays in the binding, not in each judged repository.
+One pull request to the binding changes a tenant's policy, and the
+server trusts one repository for each tenant rather than every judged
+repository's default branch.
 
-- Whether `standards.toml` belongs in the binding or in each judged
-  repository. In the binding, one pull request changes a tenant's
-  policy. In each repository, its owner changes it, and the server
-  must trust that repository's default branch.
-- Whether a clause's grade may differ between gnomes that share it.
-  This ADR takes the grade from the gnome that holds the clause.
+A binding without `standards.toml` is not refused. Only a binding that
+carries a retired file is. A binding of gnomes alone has no pace layer,
+and each gnome has its `default` profile, which an operator sets on a
+repository.
+
+One question is open: whether a clause's grade may differ between
+gnomes that share it. This ADR takes the grade from the gnome that
+holds the clause.
