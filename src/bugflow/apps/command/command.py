@@ -146,8 +146,8 @@ nothing. ``--check`` is accepted, and changes nothing.
 
 Exit status: 0 if the server can make what the file asks for. 1 if the
 binding also carries ``profiles.toml`` or ``pace-layers.toml``, which a
-server refuses beside it. 2 if ``standards.toml`` cannot be read or
-names what the binding does not hold.
+server refuses in a new deployment. 2 if ``standards.toml`` cannot be
+read or names what the binding does not hold.
 
 ``migrate`` brings the database named by ``DATABASE_URL`` up to date by
 running the scripts it has not run: the package's, and those in the
@@ -589,8 +589,9 @@ def _declaring_parsers(
     declare.add_argument(
         "--layer",
         default="",
-        help="the pace layer a --boundary applies to, named as the "
-        "deployment's pace-layers.toml names it",
+        help="the pace layer a --boundary applies to: pull-request, or "
+        "the cadence of a periodic review in the binding's standards.toml, "
+        "such as weekly",
     )
     declare.add_argument(
         "--boundary",

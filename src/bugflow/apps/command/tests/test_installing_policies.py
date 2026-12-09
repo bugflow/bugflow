@@ -100,10 +100,10 @@ def test_a_directory_is_stored_and_what_is_in_force_is_printed(
     lines = host.out.getvalue().splitlines()
     assert lines[0].startswith(f"{REPOSITORY} at c1 is in force, 4 files")
     assert lines[1:] == [
-        "  pace-layers.toml",
         "  prose/doctrine/01-voice.md",
         "  prose/policies/P-01-example.md",
         "  prose/reviewer.md",
+        "  standards.toml",
     ]
     (fact,) = host.journal.entries
     assert fact.payload["sent_by"] == INSTALLED_ON_THE_HOST
@@ -156,6 +156,19 @@ def test_a_declarations_file_is_refused(
     (tmp_path / "declarations.toml").write_text("")
     assert host.install(tmp_path) == 1
     assert "retired by ADR 008" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["profiles.toml", "pace-layers.toml"])
+def test_a_file_the_server_makes_is_refused(
+    tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    host = Host()
+    laid_out(tmp_path)
+    (tmp_path / "standards.toml").unlink()
+    (tmp_path / name).write_text("")
+    assert host.install(tmp_path) == 1
+    assert f"{name} is retired by ADR 013" in capsys.readouterr().err
+    assert host.deployments.in_force() is None
 
 
 def test_what_is_not_a_directory_is_refused(

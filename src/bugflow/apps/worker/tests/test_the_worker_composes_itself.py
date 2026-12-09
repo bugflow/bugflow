@@ -37,10 +37,8 @@ from bugflow.apps.worker.review import (
 )
 from bugflow.apps.worker.reviewers import verdict_scope
 from bugflow.apps.worker.tests.deployed import (
-    DEFAULTED,
-    FILES,
-    TOPOLOGY,
     WIDGETS,
+    kept_in_force,
     put_in_force,
     set_gnomes,
 )
@@ -467,7 +465,7 @@ def test_with_no_deployment_in_force_the_part_only_watches_for_one(
 def test_with_a_deployment_in_force_the_review_workflows_are_registered(
     database_url: str,
 ) -> None:
-    put_in_force(database_url, FILES | {"pace-layers.toml": DEFAULTED})
+    put_in_force(database_url)
 
     parts = parts_from_environment({"DATABASE_URL": database_url})
 
@@ -510,7 +508,7 @@ def test_every_activity_a_workflow_calls_is_registered_under_its_name(
 def test_a_deployment_that_publishes_with_no_forge_is_refused(
     database_url: str,
 ) -> None:
-    put_in_force(database_url, FILES | {"pace-layers.toml": DEFAULTED})
+    put_in_force(database_url)
     set_gnomes(database_url, "advise")
 
     refused = parts_from_environment({"DATABASE_URL": database_url})
@@ -528,7 +526,7 @@ def test_a_deployment_that_publishes_with_no_forge_is_refused(
 def test_a_watched_repository_with_no_boundary_is_refused(
     database_url: str,
 ) -> None:
-    put_in_force(database_url, FILES | {"pace-layers.toml": TOPOLOGY})
+    kept_in_force(database_url)
     environ = {"DATABASE_URL": database_url}
 
     refused = parts_from_environment(environ)
@@ -554,7 +552,7 @@ def test_a_watched_repository_with_no_boundary_is_refused(
 def test_a_layers_default_boundary_is_taken_where_none_is_declared(
     database_url: str,
 ) -> None:
-    put_in_force(database_url, FILES | {"pace-layers.toml": DEFAULTED})
+    put_in_force(database_url)
     for refuse in parts_from_environment(
         {"DATABASE_URL": database_url}
     ).before_serving:

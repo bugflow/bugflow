@@ -16,7 +16,7 @@ from bugflow.method.dtos.deploy_policies import (
 from bugflow.method.infrastructure.in_memory_policy_deployments import (
     InMemoryPolicyDeployments,
 )
-from bugflow.method.tests.policy_files import READ
+from bugflow.method.tests.policy_files import GNOMES, READ
 from bugflow.review.domain.facts import (
     ALLOWANCE_DECLARED,
     BOUNDARY_DECLARED,
@@ -53,9 +53,7 @@ at = "SUN 23:30"
 spend = "2 USD"
 """
 
-STANDARD = {
-    path: text for path, text in READ.items() if path != "pace-layers.toml"
-} | {"standards.toml": STANDARDS}
+STANDARD = READ | {"standards.toml": STANDARDS}
 
 
 class Fixture:
@@ -226,7 +224,7 @@ def test_a_deployment_without_standards_changes_nothing() -> None:
     fixture = Fixture()
     fixture.deploy("c1", STANDARD)
 
-    answered = fixture.deploy("c2", READ)
+    answered = fixture.deploy("c2", GNOMES)
 
     setting = fixture.setting()
     assert setting is not None

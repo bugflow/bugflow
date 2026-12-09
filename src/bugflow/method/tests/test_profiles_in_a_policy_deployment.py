@@ -1,6 +1,12 @@
-"""Tests of the profiles file a deployment may carry, which names sets
-of each reviewer's policies. A repository's setting for a reviewer
-names one of them; every reviewer has ``default``."""
+"""Tests of each reviewer's profiles, which name sets of its policies.
+A repository's setting for a reviewer names one of them; every reviewer
+has ``default``.
+
+The server makes the profiles from ``standards.toml`` (ADR 013), and a
+new deployment that carries ``profiles.toml`` or ``pace-layers.toml``
+is refused. A deployment in force sent before then may carry them and
+is read with them, so the tests of the file read it as such a
+deployment."""
 
 import pytest
 
@@ -16,6 +22,8 @@ from bugflow.method.infrastructure.policy_deployment_parsing import (
     parse_deployment,
 )
 from bugflow.method.tests.policy_files import (
+    GNOMES,
+    IN_FORCE,
     MANIFEST,
     POLICY,
     READ,
@@ -46,10 +54,7 @@ policies = ["P-01", "P-02", "P-03"]
 """
 
 
-def deployment(profiles: str | None = PROFILES) -> PolicyDeployment:
-    files = READ | HOLDING
-    if profiles is not None:
-        files["profiles.toml"] = profiles
+def sent(files: dict[str, str]) -> PolicyDeployment:
     return PolicyDeployment(
         repository="example-org/pull-request-policies",
         commit="c1",
@@ -57,6 +62,13 @@ def deployment(profiles: str | None = PROFILES) -> PolicyDeployment:
             DeployedFile(path=path, text=text) for path, text in files.items()
         ),
     )
+
+
+def deployment(profiles: str | None = PROFILES) -> PolicyDeployment:
+    files = GNOMES | HOLDING
+    if profiles is not None:
+        files["profiles.toml"] = profiles
+    return sent(files)
 
 
 def parsed(profiles: str | None = PROFILES) -> ParsedDeployment:
@@ -69,8 +81,8 @@ def parsed(profiles: str | None = PROFILES) -> ParsedDeployment:
 
 @pytest.mark.model(
     "Binding",
-    "A reviewer the binding names no default profile for has one of every "
-    "policy of it the server answers.",
+    "A binding without standards.toml gives each reviewer one profile, "
+    "default, of every policy of it the server answers.",
 )
 def test_without_the_file_each_reviewer_has_a_default_of_all_it_answers() -> (
     None
@@ -84,8 +96,36 @@ def test_without_the_file_each_reviewer_has_a_default_of_all_it_answers() -> (
 
 @pytest.mark.model(
     "Binding",
-    "A binding's profiles.toml names sets of a reviewer's policies.",
+    "A new deployment without standards.toml, which carries neither "
+    "profiles.toml nor pace-layers.toml, is accepted.",
 )
+def test_a_new_deployment_of_gnomes_alone_is_accepted() -> None:
+    ParsedPolicyDeploymentCheck().check(sent(GNOMES))
+
+
+def test_profiles_made_from_the_standards_leave_out_what_is_unanswered() -> (
+    None
+):
+    """standards.toml lists none of P-04, which reads a scope this
+    server does not render, so the profiles made from it leave P-04 out
+    rather than refuse the deployment, as a default does."""
+    standards = (
+        '[repository."example/widgets"]\ngnomes = ["prose"]\n'
+        'leave_out = ["P-02"]\n'
+    )
+    held = parse_deployment(
+        sent(GNOMES | HOLDING | {"standards.toml": standards}),
+        checks=("em-dash",),
+        subjects=("pull-request/description",),
+    )
+    assert held.profiles == {
+        "prose": {
+            "default": ("P-01", "P-02", "P-03"),
+            "without-p-02": ("P-01", "P-03"),
+        }
+    }
+
+
 def test_the_file_names_each_reviewers_profiles() -> None:
     assert parsed().profiles == {
         "prose": {
@@ -148,14 +188,7 @@ def test_a_profile_of_a_policy_this_server_cannot_answer_is_refused() -> None:
 
 
 def with_declarations() -> PolicyDeployment:
-    files = READ | {"declarations.toml": '[repository."o/r"]\n'}
-    return PolicyDeployment(
-        repository="example-org/pull-request-policies",
-        commit="c1",
-        files=tuple(
-            DeployedFile(path=path, text=text) for path, text in files.items()
-        ),
-    )
+    return sent(READ | {"declarations.toml": '[repository."o/r"]\n'})
 
 
 @pytest.mark.model("Binding", "A binding's declarations.toml is refused.")
@@ -188,48 +221,41 @@ def test_a_profile_of_a_policy_that_reads_the_glossary_is_accepted() -> None:
         ),
         f"{REFERENCES}/policies/P-05-glossary.md": glossed,
         "glossary/clankos/docs/words.txt": "garden: a tree\n",
-        "profiles.toml": (
-            '[profile.prose.default]\npolicies = ["P-01", "P-05"]\n'
-        ),
     }
-    held = parse_deployment(
-        PolicyDeployment(
-            repository="example-org/pull-request-policies",
-            commit="c1",
-            files=tuple(
-                DeployedFile(path=path, text=text)
-                for path, text in files.items()
-            ),
-        ),
-        subjects=JUDGED_SUBJECTS,
-    )
+    held = parse_deployment(sent(files), subjects=JUDGED_SUBJECTS)
     assert held.profiles["prose"]["default"] == ("P-01", "P-05")
-
-
-def beside_standards(name: str) -> PolicyDeployment:
-    files = {
-        path: text for path, text in READ.items() if path != "pace-layers.toml"
-    } | {
-        "standards.toml": '[repository."o/r"]\ngnomes = ["prose"]\n',
-        name: "",
-    }
-    return PolicyDeployment(
-        repository="example-org/pull-request-policies",
-        commit="c1",
-        files=tuple(
-            DeployedFile(path=path, text=text) for path, text in files.items()
-        ),
-    )
 
 
 @pytest.mark.model(
     "Binding",
-    "A binding that carries standards.toml and a file the server makes "
-    "from it is refused.",
+    "A new deployment that carries profiles.toml or pace-layers.toml is "
+    "refused.",
 )
 @pytest.mark.parametrize("name", ["profiles.toml", "pace-layers.toml"])
-def test_a_file_beside_the_standards_is_refused(name: str) -> None:
-    with pytest.raises(
-        PolicyDeploymentError, match=f"the server makes {name}"
-    ):
-        ParsedPolicyDeploymentCheck().check(beside_standards(name))
+@pytest.mark.parametrize(
+    "files", [READ, GNOMES], ids=["with standards", "without standards"]
+)
+def test_a_new_deployment_carrying_a_retired_file_is_refused(
+    name: str, files: dict[str, str]
+) -> None:
+    with pytest.raises(PolicyDeploymentError) as refused:
+        ParsedPolicyDeploymentCheck().check(sent(files | {name: ""}))
+
+    assert f"{name} is retired by ADR 013" in str(refused.value)
+    assert "the server makes it" in str(refused.value)
+
+
+@pytest.mark.model(
+    "Binding",
+    "A deployment in force that carries profiles.toml or pace-layers.toml "
+    "is read with them.",
+)
+def test_a_deployment_in_force_carrying_them_is_still_read() -> None:
+    held = parse_deployment(
+        sent(IN_FORCE | {"profiles.toml": PROFILES} | HOLDING),
+        checks=("em-dash",),
+        subjects=("pull-request/description",),
+    )
+
+    assert list(held.layers) == ["pull-request"]
+    assert held.profiles["prose"]["strict"] == ("P-01", "P-02", "P-03")

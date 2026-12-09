@@ -190,23 +190,28 @@ def test_a_deployment_for_another_tenant_stands_apart() -> None:
     assert (read["commit"], read["tenant"]) == ("c9", "brand")
 
 
+#: A binding whose standards make prose a second profile, which leaves
+#: P-01 out on another repository.
 DROPPING = READ | {
-    "profiles.toml": '[profile.prose.strict]\npolicies = ["P-01"]\n'
+    "standards.toml": READ["standards.toml"]
+    + '\n[repository."example/elsewhere"]\ngnomes = ["prose"]\n'
+    + 'leave_out = ["P-01"]\n'
 }
 
 
 def test_the_api_refuses_a_deployment_that_drops_a_profile_in_use() -> None:
     server = Server()
-    server.client.post(
+    first = server.client.post(
         ROUTE, json=body(files=DROPPING), headers=bearer(DEPLOYER)
     )
+    assert first.status_code == 200, first.text
     server.settings.save(
         GnomeSetting(
             forge="github",
             repo="example-org/widgets",
             gnome="prose",
             behaviour="observe",
-            profile="strict",
+            profile="without-p-01",
         )
     )
     answered = server.client.post(

@@ -10,9 +10,16 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from bugflow.apps.shared.deploying import deploying_over
+from bugflow.method.domain.models.policy_deployment import (
+    DeployedFile,
+    PolicyDeployment,
+)
 from bugflow.method.dtos.deploy_policies import (
     DeployPoliciesRequest,
     PolicyFile,
+)
+from bugflow.method.infrastructure.sqlalchemy_policy_deployments import (
+    SqlAlchemyPolicyDeployments,
 )
 from bugflow.method.tests.policy_files import DOCTRINE, POLICY, REFERENCES
 from bugflow.review.domain.models.gnome_setting import (
@@ -52,6 +59,34 @@ governs: no
 Reads the changes of a week for security.
 """
 
+#: What the binding holds each repository to: prose judges each pull
+#: request on ``WIDGETS``, and security reviews its week. The server
+#: makes the pull request layer and the weekly layer from it, each with
+#: a default boundary.
+STANDARDS = """\
+[repository."example-org/widgets"]
+gnomes = ["prose"]
+strictness = "observe"
+
+[periodic.security-stocktake]
+reviewer = "security"
+repositories = ["example-org/widgets"]
+every = "weekly"
+at = "SUN 23:30"
+strictness = "observe"
+"""
+
+#: The deployment's files, by path.
+FILES = {
+    "standards.toml": STANDARDS,
+    "prose/reviewer.md": PROSE,
+    f"{REFERENCES}/policies/P-01-example.md": POLICY,
+    f"{REFERENCES}/doctrine/01-voice.md": DOCTRINE,
+    "security/reviewer.md": SECURITY,
+}
+
+#: The same layers as a deployment in force sent before ADR 013 named
+#: them, in a pace-layers.toml, without a default boundary.
 TOPOLOGY = """\
 [process.evaluate-pull-request]
 subject = "pull request"
@@ -70,23 +105,10 @@ cadence = "weekly"
 processes = ["security-stocktake"]
 """
 
-#: The same layers, each with a default boundary, so a watched repository
-#: that declares none still has one.
-DEFAULTED = TOPOLOGY.replace(
-    'cadence = "weekly"\n',
-    'cadence = "weekly"\ndefault_boundary = "SUN 23:30"\n',
-).replace(
-    'cadence = "event"\n', 'cadence = "event"\ndefault_boundary = "60s"\n'
-)
-
-#: The deployment's files, by path.
-FILES = {
-    "pace-layers.toml": DEFAULTED,
-    "prose/reviewer.md": PROSE,
-    f"{REFERENCES}/policies/P-01-example.md": POLICY,
-    f"{REFERENCES}/doctrine/01-voice.md": DOCTRINE,
-    "security/reviewer.md": SECURITY,
-}
+#: The files of that deployment in force.
+IN_FORCE = {
+    path: text for path, text in FILES.items() if path != "standards.toml"
+} | {"pace-layers.toml": TOPOLOGY}
 
 
 def put_in_force(
@@ -108,6 +130,25 @@ def put_in_force(
             ),
             sent_by="a test",
             tenant=tenant,
+        )
+    )
+    set_gnomes(database_url, "observe")
+
+
+def kept_in_force(
+    database_url: str, files: Mapping[str, str] = IN_FORCE
+) -> None:
+    """Put the files in force as a deployment sent before ADR 013 was:
+    stored without the check a new deployment passes, which refuses a
+    pace-layers.toml. Set both reviewers to observe ``WIDGETS``."""
+    SqlAlchemyPolicyDeployments(database_url).deploy(
+        PolicyDeployment(
+            repository=REPOSITORY,
+            commit="c" * 40,
+            files=tuple(
+                DeployedFile(path=path, text=text)
+                for path, text in sorted(files.items())
+            ),
         )
     )
     set_gnomes(database_url, "observe")

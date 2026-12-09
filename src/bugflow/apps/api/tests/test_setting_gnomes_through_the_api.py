@@ -9,7 +9,11 @@ from bugflow.apps.api.tests.doubles import (
     bearer,
 )
 from bugflow.forge.domain.models.forge_repository import ListedRepository
-from bugflow.method.tests.policy_files import READ
+from bugflow.method.domain.models.policy_deployment import (
+    DeployedFile,
+    PolicyDeployment,
+)
+from bugflow.method.tests.policy_files import IN_FORCE, READ
 from bugflow.review.domain.models.gnome_setting import GnomeSetting
 from bugflow.review.domain.models.layer_boundary import LayerBoundary
 
@@ -106,16 +110,7 @@ def test_every_tenants_gnomes_are_listed_with_whose_each_is() -> None:
     tenants may hold a gnome of one id (ADR 012)."""
     server = Server()
     deployed(server)
-    deployed(
-        server,
-        READ
-        | {
-            "pace-layers.toml": READ["pace-layers.toml"].replace(
-                "pull-request", "site-pull-request"
-            )
-        },
-        tenant="brand",
-    )
+    deployed(server, tenant="brand")
     held = server.client.get(
         "/api/settings", headers=bearer(ADMINISTRATOR)
     ).json()
@@ -130,7 +125,7 @@ def test_every_tenants_gnomes_are_listed_with_whose_each_is() -> None:
         "prose",
     )
     assert held["gnomes"][theirs]["runs"] == [
-        "evaluate-site-pull-request, each pull request"
+        "evaluate-pull-request, each pull request"
     ]
     assert [one["tenant"] for one in held["deployments"]] == [
         "brand",
@@ -142,23 +137,6 @@ def test_every_tenants_gnomes_are_listed_with_whose_each_is() -> None:
     )
     assert unnamed.status_code == 422
     assert "name the tenant" in unnamed.json()["detail"]
-    # The boundary a setting needs is on the gnome's own tenant's layer.
-    refused = server.client.put(
-        WIDGETS,
-        json={"behaviour": "observe", "tenant": "brand"},
-        headers=bearer(ADMINISTRATOR),
-    )
-    assert refused.status_code == 409
-    assert "site-pull-request" in refused.text
-    bounded(server)
-    server.boundaries.declare(
-        LayerBoundary(
-            forge="github",
-            repo="example-org/widgets",
-            layer="site-pull-request",
-            boundary="60s",
-        )
-    )
     for tenant in ("default", "brand"):
         answered = server.client.put(
             WIDGETS,
@@ -171,6 +149,51 @@ def test_every_tenants_gnomes_are_listed_with_whose_each_is() -> None:
         "brand",
         "default",
     ]
+
+
+def test_the_boundary_a_setting_needs_is_on_its_own_tenants_layer() -> None:
+    """The server names each layer it makes for its cadence, so only a
+    deployment in force sent before ADR 013, whose pace-layers.toml
+    named its own layers, gives a tenant a layer another lacks."""
+    server = Server()
+    deployed(server)
+    site = IN_FORCE | {
+        "pace-layers.toml": IN_FORCE["pace-layers.toml"].replace(
+            "pull-request", "site-pull-request"
+        )
+    }
+    server.deployments.deploy(
+        PolicyDeployment(
+            repository=REPOSITORY,
+            commit="c1",
+            files=tuple(
+                DeployedFile(path=path, text=text)
+                for path, text in site.items()
+            ),
+            tenant="brand",
+        )
+    )
+    refused = server.client.put(
+        WIDGETS,
+        json={"behaviour": "observe", "tenant": "brand"},
+        headers=bearer(ADMINISTRATOR),
+    )
+    assert refused.status_code == 409
+    assert "site-pull-request" in refused.text
+    server.boundaries.declare(
+        LayerBoundary(
+            forge="github",
+            repo="example-org/widgets",
+            layer="site-pull-request",
+            boundary="60s",
+        )
+    )
+    answered = server.client.put(
+        WIDGETS,
+        json={"behaviour": "observe", "tenant": "brand"},
+        headers=bearer(ADMINISTRATOR),
+    )
+    assert answered.status_code == 200, answered.text
 
 
 def test_a_gnome_is_set_and_recorded_as_set_by_the_caller() -> None:
@@ -192,9 +215,20 @@ def test_a_gnome_is_set_and_recorded_as_set_by_the_caller() -> None:
 def test_a_repository_a_worker_could_not_watch_is_refused() -> None:
     """With no boundary on a layer and no default, a worker watching the
     repository would not start, so the setting is refused before it is
-    made."""
+    made. The server gives each layer it makes from standards.toml a
+    default, so only a deployment in force sent before ADR 013, whose
+    pace-layers.toml named none, has a layer without one."""
     server = Server()
-    deployed(server)
+    server.deployments.deploy(
+        PolicyDeployment(
+            repository=REPOSITORY,
+            commit="c1",
+            files=tuple(
+                DeployedFile(path=path, text=text)
+                for path, text in IN_FORCE.items()
+            ),
+        )
+    )
 
     answered = server.client.put(
         WIDGETS, json={"behaviour": "observe"}, headers=bearer(ADMINISTRATOR)
@@ -206,17 +240,10 @@ def test_a_repository_a_worker_could_not_watch_is_refused() -> None:
 
 
 def test_a_layers_default_boundary_lets_the_gnome_be_set() -> None:
+    """The server makes the pull request layer from standards.toml with
+    a default boundary."""
     server = Server()
-    deployed(
-        server,
-        READ
-        | {
-            "pace-layers.toml": READ["pace-layers.toml"].replace(
-                'cadence = "event"\n',
-                'cadence = "event"\ndefault_boundary = "60s"\n',
-            )
-        },
-    )
+    deployed(server)
     answered = server.client.put(
         WIDGETS, json={"behaviour": "observe"}, headers=bearer(ADMINISTRATOR)
     )
@@ -319,9 +346,7 @@ def test_a_setting_that_differs_from_the_standards_says_what_they_give() -> (
     None
 ):
     server = Server()
-    files = {
-        path: text for path, text in READ.items() if path != "pace-layers.toml"
-    } | {
+    files = READ | {
         "standards.toml": (
             '[repository."example-org/widgets"]\n'
             'gnomes = ["prose"]\n'

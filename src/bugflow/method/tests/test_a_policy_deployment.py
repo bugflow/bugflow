@@ -94,10 +94,10 @@ def test_a_directory_is_read_as_the_files_a_server_reads(
     read = PolicyDirectory(laid_out(tmp_path)).read(REPOSITORY, "c1")
     assert (read.repository, read.commit) == (REPOSITORY, "c1")
     assert [one.path for one in read.files] == [
-        "pace-layers.toml",
         f"{REFERENCES}/doctrine/01-voice.md",
         f"{REFERENCES}/policies/P-01-example.md",
         "prose/reviewer.md",
+        "standards.toml",
     ]
 
 

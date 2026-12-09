@@ -110,7 +110,8 @@ def test_a_deployment_through_the_real_stack_is_kept_and_recorded(
             )
     finally:
         engine.dispose()
-    assert rows == [("policies.deployed", BUILD)]
+    # The deployment, and the setting its standards.toml asks for.
+    assert sorted(rows) == [("gnome.set", BUILD), ("policies.deployed", BUILD)]
 
 
 def test_the_roles_are_read_from_the_claim_the_settings_name(

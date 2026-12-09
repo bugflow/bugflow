@@ -59,6 +59,11 @@ def made(standards: str = STANDARDS) -> Derived:
     return derive(parse_standards(standards), POLICIES)
 
 
+@pytest.mark.model(
+    "Binding",
+    "A gnome's leave_out in standards.toml takes policies out of its "
+    "default profile, and a repository's makes a profile without them.",
+)
 def test_each_gnome_has_a_default_of_every_policy_not_left_out() -> None:
     profiles = tomllib.loads(made().profiles)
 
@@ -70,6 +75,11 @@ def test_each_gnome_has_a_default_of_every_policy_not_left_out() -> None:
     }
 
 
+@pytest.mark.model(
+    "Binding",
+    "A gnome's leave_out in standards.toml takes policies out of its "
+    "default profile, and a repository's makes a profile without them.",
+)
 def test_a_repositorys_leave_out_makes_a_profile_named_for_it() -> None:
     profiles = tomllib.loads(made().profiles)
 
@@ -86,6 +96,11 @@ def test_the_profile_name_lists_what_is_left_out() -> None:
     assert profile_name(["SC-02", "CM-01"]) == "without-cm-01-sc-02"
 
 
+@pytest.mark.model(
+    "Binding",
+    "standards.toml makes the pull request layer for the repositories it "
+    "names, and a clock layer for each cadence its periodic reviews run at.",
+)
 def test_the_pace_layers_hold_the_pull_request_and_each_periodic_review() -> (
     None
 ):

@@ -1,4 +1,6 @@
-"""Tests of the topology of feedback loops as its file declares it.
+"""Tests of the topology of feedback loops as its file declares it. The
+server writes the file from a binding's standards.toml (ADR 013), and a
+deployment in force sent before then carries it.
 
 What the file declares is refused when it is read, so a cadence nobody
 defined is not discovered at the first run.
@@ -41,10 +43,6 @@ def written(tmp_path: Path, text: str) -> Path:
     return path
 
 
-@pytest.mark.model(
-    "Binding",
-    "A binding's pace-layers.toml pairs processes with cadences.",
-)
 def test_a_layer_holds_the_processes_the_file_gives_it(
     tmp_path: Path,
 ) -> None:

@@ -48,16 +48,19 @@ from bugflow.method.infrastructure.standards_file import (
     parse_standards,
 )
 
-#: The file beside the reviewers that declares the pace layers.
+#: The file that declared the pace layers, which ADR 013 retires: the
+#: server makes them from standards.toml. A deployment in force may
+#: carry it, and is read with it; a new one is refused.
 TOPOLOGY = "pace-layers.toml"
 #: The file that said what each repository was reviewed for, which ADR
 #: 008 retires: each gnome's setting on a repository says it.
 DECLARATIONS = "declarations.toml"
-#: The file beside the reviewers that names each reviewer's profiles.
-#: Optional.
+#: The file that named each reviewer's profiles, which ADR 013 retires
+#: as it does the pace layers' file.
 PROFILES = "profiles.toml"
-#: The profile every reviewer has, which the profiles file may define
-#: and otherwise holds every policy of the reviewer this server answers.
+#: The profile every reviewer has, which standards.toml or a profiles
+#: file in force may define, and which otherwise holds every policy of
+#: the reviewer this server answers.
 DEFAULT_PROFILE = "default"
 #: What a profile's name may be.
 _PROFILE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -316,6 +319,7 @@ def parse_deployment(
         },
         unanswerable,
         problems,
+        made=wanted is not None,
     )
     problems.extend(_unbriefed(layers, agents, doctrine_parts))
     if problems:
@@ -512,6 +516,7 @@ def _profiles(
     held: Mapping[str, tuple[str, ...]],
     unanswerable: Mapping[str, str],
     problems: list[str],
+    made: bool = False,
 ) -> dict[str, dict[str, tuple[str, ...]]]:
     """Parse the profiles file, adding each problem found to
     ``problems``, and give every reviewer its ``default``.
@@ -527,7 +532,9 @@ def _profiles(
     server cannot answer. A reviewer whose ``default`` the file does not
     define has one holding every policy of it that this server answers,
     so a binding with no profiles file has one profile for each
-    reviewer.
+    reviewer. A file ``made`` from ``standards.toml`` lists every policy
+    a gnome holds, and the profiles it names leave out those this server
+    cannot answer, as a default does.
     """
     found: dict[str, dict[str, tuple[str, ...]]] = {
         agent_id: {} for agent_id in held
@@ -586,6 +593,10 @@ def _profiles(
                     f"{where}: {', '.join(missing)} is not a policy of "
                     f"{agent_id}"
                 )
+            if made:
+                # Written from standards.toml, which lists every policy
+                # a gnome holds, some of them for another consumer.
+                value = [one for one in value if one not in unanswerable]
             for one in value:
                 if one in unanswerable:
                     problems.append(f"{where}: {unanswerable[one]}")
@@ -599,28 +610,29 @@ def _profiles(
 
 
 def refuse_retired(deployment: PolicyDeployment) -> None:
-    """Refuse a new deployment that carries a file ADR 008 retires, or
-    beside ``standards.toml`` a file the server makes from it (ADR
-    013). A deployment in force that carries one is still read."""
+    """Refuse a new deployment that carries a file ADR 008 or ADR 013
+    retires: ``declarations.toml``, ``profiles.toml`` or
+    ``pace-layers.toml``. The server makes the last two from
+    ``standards.toml``. A deployment in force that carries one is still
+    read."""
     if deployment.text_of(DECLARATIONS) is not None:
         raise PolicyDeploymentError(
-            f"{DECLARATIONS} is retired by ADR 008: a binding names its "
-            f"profiles in {PROFILES}, and an operator sets each gnome on "
-            "each repository"
+            f"{DECLARATIONS} is retired by ADR 008: an operator sets each "
+            f"gnome on each repository, or {STANDARDS} records it"
         )
-    if deployment.text_of(STANDARDS) is None:
-        return
-    made = [
+    carried = [
         name
         for name in (PROFILES, TOPOLOGY)
         if deployment.text_of(name) is not None
     ]
-    if made:
+    if carried:
+        one = len(carried) == 1
+        it, are = ("it", "is") if one else ("them", "are")
         raise PolicyDeploymentError(
-            f"the server makes {' and '.join(made)} from {STANDARDS} "
-            "(ADR 013); leave "
-            + ("it" if len(made) == 1 else "them")
-            + " out of the binding"
+            f"{' and '.join(carried)} {are} retired by ADR 013: record "
+            f"in {STANDARDS} the policies each repository leaves out and the "
+            f"periodic reviews it runs, and the server makes {it}; leave "
+            f"{it} out of the binding"
         )
 
 

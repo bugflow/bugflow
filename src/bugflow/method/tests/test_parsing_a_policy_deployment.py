@@ -16,6 +16,7 @@ from bugflow.method.tests.policy_files import (
     EDITED,
     EDITOR,
     GOOD_EXAMPLE,
+    IN_FORCE,
     MANIFEST,
     POLICY,
     READ,
@@ -479,11 +480,8 @@ at = "SUN 23:30"
 spend = "2 USD"
 """
 
-#: The binding of READ, which records its standards in standards.toml
-#: and carries neither file the server makes from it.
-STANDARD = {
-    path: text for path, text in READ.items() if path != "pace-layers.toml"
-} | {"standards.toml": STANDARDS}
+#: The binding of READ, with the standards above.
+STANDARD = READ | {"standards.toml": STANDARDS}
 
 
 @pytest.mark.model(
@@ -517,7 +515,7 @@ def test_the_standards_say_what_the_database_is_asked_to_hold() -> None:
 
 
 def test_a_deployment_without_standards_asks_for_nothing() -> None:
-    assert parse_deployment(deployment(READ)).wanted is None
+    assert parse_deployment(deployment(IN_FORCE)).wanted is None
 
 
 def test_a_file_the_standards_make_is_refused_when_it_differs() -> None:
