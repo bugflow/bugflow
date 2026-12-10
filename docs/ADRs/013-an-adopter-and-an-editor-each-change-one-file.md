@@ -14,7 +14,8 @@ and writes nothing. Amended, 2026-12-10: a new deployment that carries
 `profiles.toml` or `pace-layers.toml` is refused whether or not
 `standards.toml` is beside it, and a deployment in force that carries
 either is still read. `standards.toml` stays in the binding, and a
-binding without it is not refused.
+binding without it is not refused. A shared clause keeps the grade
+it has in the gnome that holds it.
 
 ## Context
 
@@ -181,6 +182,8 @@ carries a retired file is. A binding of gnomes alone has no pace layer,
 and each gnome has its `default` profile, which an operator sets on a
 repository.
 
-One question is open: whether a clause's grade may differ between
-gnomes that share it. This ADR takes the grade from the gnome that
-holds the clause.
+A shared clause keeps the grade it has in the gnome that holds it.
+The grade is one of the clause's notes, the build step copies the
+clause with its notes, and the format test fails if the copy differs
+from the tag. A gnome that wants another grade for the rule writes
+the rule as a clause of its own, under its own id.
