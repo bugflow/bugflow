@@ -46,6 +46,7 @@ from bugflow.method.infrastructure.standards_file import (
     Wanted,
     derive,
     parse_standards,
+    without_header,
 )
 
 #: The file that declared the pace layers, which ADR 013 retires: the
@@ -384,7 +385,9 @@ def _made(
         (TOPOLOGY, topology, derived.pace_layers),
         (PROFILES, profiles, derived.profiles),
     ):
-        if carried is not None and carried != made:
+        if carried is not None and without_header(carried) != without_header(
+            made
+        ):
             problems.append(
                 f"{name} is not what {STANDARDS} makes; leave it out, and "
                 "the server makes it"

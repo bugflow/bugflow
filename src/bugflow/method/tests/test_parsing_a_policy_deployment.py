@@ -11,6 +11,11 @@ from bugflow.method.domain.models.policy_deployment import (
 from bugflow.method.infrastructure.policy_deployment_parsing import (
     parse_deployment,
 )
+from bugflow.method.infrastructure.standards_file import (
+    derive,
+    parse_standards,
+    without_header,
+)
 from bugflow.method.tests.policy_files import (
     DOCTRINE,
     EDITED,
@@ -525,6 +530,36 @@ def test_a_file_the_standards_make_is_refused_when_it_differs() -> None:
     assert "pace-layers.toml is not what standards.toml makes" in str(
         raised.value
     )
+
+
+#: The header the made files opened with before the server made them,
+#: which a deployment in force may still carry.
+OLD_HEADER = (
+    "# Written by `bugflow standards` from standards.toml. Change that\n"
+    "# file and run the command again; an edit here is overwritten.\n"
+)
+
+
+def test_a_made_file_says_the_server_makes_it() -> None:
+    made = derive(parse_standards(STANDARDS), {"prose": ("P-01",)})
+
+    for text in (made.profiles, made.pace_layers):
+        assert text.startswith("# Made by the server from the binding's")
+        assert "bugflow standards" not in text
+
+
+def test_a_file_made_under_an_older_header_is_what_the_standards_make() -> (
+    None
+):
+    made = derive(parse_standards(STANDARDS), {"prose": ("P-01",)})
+    carried = {
+        "pace-layers.toml": OLD_HEADER + without_header(made.pace_layers),
+        "profiles.toml": OLD_HEADER + without_header(made.profiles),
+    }
+
+    parsed = parse_deployment(deployment(STANDARD | carried))
+
+    assert sorted(parsed.layers) == ["pull-request", "weekly"]
 
 
 def test_standards_for_another_tenant_are_refused() -> None:
