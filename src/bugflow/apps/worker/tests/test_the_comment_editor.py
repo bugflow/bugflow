@@ -134,6 +134,15 @@ def test_the_answer_is_the_comment_and_the_call_is_recorded() -> None:
     assert fake.sent()["messages"][1]["content"].endswith("</draft>")
 
 
+def test_the_request_and_the_answer_are_given_back_whole() -> None:
+    answer = completion("Split the retry out.")
+    fake = FakeLiteLLM(body=answer)
+    edited = editor_with(fake).edit(DRAFT)
+    assert edited.exchange is not None
+    assert edited.exchange.request == fake.sent()
+    assert edited.exchange.response == answer
+
+
 def test_the_editors_class_names_its_model() -> None:
     fake = FakeLiteLLM(body=completion("Fine."))
     editor = editor_with(fake, model_classes={"medium": "vendor-b/editor-2"})

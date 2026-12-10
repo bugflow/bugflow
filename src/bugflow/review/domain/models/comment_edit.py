@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
+from bugflow.review.domain.models.judgement import JudgeExchange
 from bugflow.shared.domain.models.call_record import CallRecord
 
 
@@ -37,6 +38,10 @@ class EditedComment:
     text: str
     model: str | None = None
     calls: tuple[CallRecord, ...] = ()
+    #: The request the editor sent and the answer it got, whole, which
+    #: the caller archives as a judge's are. None where nothing was
+    #: answered.
+    exchange: JudgeExchange | None = None
 
 
 #: What the editor answers when nothing in the draft is worth the

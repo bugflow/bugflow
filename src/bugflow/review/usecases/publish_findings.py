@@ -114,6 +114,9 @@ from bugflow.review.domain.models.review import (
     project,
 )
 from bugflow.review.domain.models.submission import Submission, SubmissionRef
+from bugflow.review.domain.repositories.judge_archive import (
+    JudgeArchiveRepository,
+)
 from bugflow.review.domain.repositories.submission_source import (
     SubmissionSourceRepository,
 )
@@ -458,6 +461,7 @@ class PublishFindingsUseCase:
         editor: CommentEditorService | None = None,
         tenant: str = DEFAULT_TENANT,
         quotable: Mapping[str, Callable[[Submission], str]] | None = None,
+        archive: JudgeArchiveRepository | None = None,
     ) -> None:
         """``forge`` writes to the pull request. ``enforcement`` says which
         reviewers publish on a repository, and which of them gate and so
@@ -478,7 +482,8 @@ class PublishFindingsUseCase:
         request that the policy's quotes must come from, as the judge
         reads it. A finding of a policy absent from it is read against
         the pull request's title, description, commit messages and
-        paths.
+        paths. ``archive`` keeps each editor's request and answer, as
+        it keeps a judge's; with none, they are not kept.
         """
         self._tenant = tenant
         self._editor = editor
@@ -491,6 +496,7 @@ class PublishFindingsUseCase:
         self._summaries = dict(summaries or {})
         self._sites = dict(sites or {})
         self._quotable = dict(quotable or {})
+        self._archive = archive
 
     def _owner(self, finding: Finding) -> str:
         """The reviewer whose comment shows a finding: the one whose policy
@@ -578,6 +584,13 @@ class PublishFindingsUseCase:
                 ),
                 tuple(exc.calls),
             )
+        # Archived as a judge's exchange is, so a refused edit can be
+        # read back with the request that produced it.
+        exchange_id = (
+            self._archive.put(edited.exchange)
+            if edited.exchange is not None and self._archive is not None
+            else None
+        )
         text = edited.text.strip()
         held = links_in(shown)
         if not text:
@@ -588,6 +601,7 @@ class PublishFindingsUseCase:
                     draft=shown,
                     posted=shown,
                     model=edited.model,
+                    exchange_id=exchange_id,
                     reviewers=reviewers,
                     links_in_draft=len(held),
                     links_kept=len(held),
@@ -617,6 +631,7 @@ class PublishFindingsUseCase:
                     draft=shown,
                     posted=shown if refused else "",
                     model=edited.model,
+                    exchange_id=exchange_id,
                     reviewers=reviewers,
                     links_in_draft=len(held),
                     links_kept=len(held) if refused else 0,
@@ -639,6 +654,7 @@ class PublishFindingsUseCase:
                     draft=shown,
                     posted=shown,
                     model=edited.model,
+                    exchange_id=exchange_id,
                     reviewers=reviewers,
                     links_in_draft=len(held),
                     links_kept=len(held),
@@ -652,6 +668,7 @@ class PublishFindingsUseCase:
                 draft=shown,
                 posted=text,
                 model=edited.model,
+                exchange_id=exchange_id,
                 reviewers=reviewers,
                 links_in_draft=len(held),
                 links_kept=len(held & found),

@@ -23,6 +23,7 @@ from bugflow.review.domain.models.doctrine import DoctrineText
 from bugflow.review.domain.models.enforcement import Enforcement
 from bugflow.review.domain.models.finding import Finding
 from bugflow.review.domain.models.journal_facts import CommentEdit
+from bugflow.review.domain.models.judgement import JudgeExchange
 from bugflow.review.domain.models.recorder import Recorder
 from bugflow.review.domain.models.review import ReviewNote, ReviewVerdict
 from bugflow.review.domain.models.submission import (
@@ -33,6 +34,9 @@ from bugflow.review.domain.models.submission import (
 )
 from bugflow.review.domain.services.publication import CommitState
 from bugflow.review.dtos.publish_findings import PublishFindingsRequest
+from bugflow.review.infrastructure.in_memory_judge_archive import (
+    InMemoryJudgeArchive,
+)
 from bugflow.review.tests.journal import QueryableJournal
 from bugflow.review.usecases.publish_findings import (
     MANAGED_LABELS,
@@ -210,7 +214,13 @@ class FakeEditor:
         if self.refuse is not None:
             raise EditorUnavailableError(self.refuse, calls=(call,))
         return EditedComment(
-            text=self.text, model="editor-model", calls=(call,)
+            text=self.text,
+            model="editor-model",
+            calls=(call,),
+            exchange=JudgeExchange(
+                request={"draft": draft.text},
+                response={"answer": self.text},
+            ),
         )
 
 
@@ -1918,6 +1928,40 @@ def test_with_an_editor_the_comment_posted_is_the_editors() -> None:
         if e.event_type == "llm.called" and e.run_id == RUN.run_id
     ]
     assert [c["purpose"] for c in called] == ["edit"]
+
+
+@pytest.mark.parametrize(
+    "answer", ["Split the retry out.", "Nothing to raise."]
+)
+def test_the_editors_request_and_answer_are_archived(answer: str) -> None:
+    """Posted or refused, an edit names the exchange that produced it."""
+    journal = QueryableJournal()
+    archive = InMemoryJudgeArchive()
+    publish = PublishFindingsUseCase(
+        RecordingForge(),
+        journal,
+        FixedClock(),
+        enforcement=BoundTo(gate(GOVERNING)),
+        agents=AGENTS,
+        editor=FakeEditor(answer),
+        archive=archive,
+    )
+    publish.execute(request(finding("fail", "two changes")))
+
+    (edit,) = edits(journal)
+    assert edit.exchange_id is not None
+    kept = archive.get(edit.exchange_id)
+    assert kept.response == {"answer": answer}
+    assert kept.request["draft"] == edit.draft
+
+
+def test_without_an_archive_no_exchange_is_named() -> None:
+    journal = QueryableJournal()
+    publisher(journal=journal, enabled=True, editor=FakeEditor()).execute(
+        request(finding("fail", "two changes"))
+    )
+    (edit,) = edits(journal)
+    assert edit.exchange_id is None
 
 
 def test_an_editor_that_cannot_answer_leaves_the_draft_posted() -> None:

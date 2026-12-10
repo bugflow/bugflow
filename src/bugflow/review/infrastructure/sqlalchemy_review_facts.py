@@ -134,6 +134,7 @@ comment_edit = sa.Table(
     sa.Column("model", sa.Text),
     sa.Column("links_in_draft", sa.Integer, nullable=False),
     sa.Column("links_kept", sa.Integer, nullable=False),
+    sa.Column("exchange_id", sa.Text),
 )
 
 comment_edit_reviewer = sa.Table(
@@ -428,6 +429,7 @@ def unpack_edit(connection: sa.Connection, entry: JournalEntry) -> None:
         model=p.get("model"),
         links_in_draft=p.get("links_in_draft") or 0,
         links_kept=p.get("links_kept") or 0,
+        exchange_id=p.get("exchange_id"),
     )
     _many(
         connection,
@@ -787,6 +789,7 @@ def read_facts(
                 "model",
                 "links_in_draft",
                 "links_kept",
+                "exchange_id",
             ),
             reviewers=tuple(
                 child["agent_id"]
