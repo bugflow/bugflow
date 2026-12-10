@@ -34,7 +34,9 @@ correctness. `action.taken` includes actions that were not performed: read
 its `performed` and `status` fields. `comment.edited` holds the draft and
 what the editor posted, or, when its `status` is not `edited`, the draft
 twice because it was posted as it was. Its link counts say how many of
-the draft's links the editor kept. Run completion remains unknown because
+the draft's links the editor kept, and its `exchange_id` names the
+editor's request and answer in the judge archive, where the editor
+answered and the server kept them. Run completion remains unknown because
 the journal has no universal completion event.
 
 ## Consistency and bounds

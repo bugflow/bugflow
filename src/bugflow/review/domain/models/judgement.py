@@ -8,7 +8,8 @@ from bugflow.shared.domain.values.digest import content_hash
 
 @dataclass(frozen=True, kw_only=True)
 class JudgeExchange:
-    """One request sent to the judge's model, and its response."""
+    """One request sent to a model, the judge's or the editor's, and its
+    response."""
 
     request: dict[str, Any]
     response: dict[str, Any]

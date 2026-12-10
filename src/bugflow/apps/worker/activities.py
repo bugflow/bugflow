@@ -501,6 +501,7 @@ class ReviewActivities:
             agents=agents,
             summaries=summaries,
             quotable=quotable,
+            archive=archive,
             submissions=submissions,
             sites=sites,
             editor=editor,

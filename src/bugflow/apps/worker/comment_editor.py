@@ -30,6 +30,7 @@ from bugflow.review.domain.models.comment_edit import (
     CommentDraft,
     EditedComment,
 )
+from bugflow.review.domain.models.judgement import JudgeExchange
 from bugflow.review.domain.values.delimiting import closing_escaped
 from bugflow.shared.domain.services.object_store import ObjectStoreService
 from bugflow.shared.infrastructure.null_object_store import NullObjectStore
@@ -179,6 +180,7 @@ class LiteLLMCommentEditor:
             text=text,
             model=record.answered_model or self._model,
             calls=(record,),
+            exchange=JudgeExchange(request=request, response=result.payload),
         )
 
 
