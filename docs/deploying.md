@@ -141,6 +141,23 @@ judges is watched, by `bugflow set` (ADR 008).
 | `vault_bugflow_forgejo_token` | `worker`, `poller` | A token for that Forgejo. Required if `bugflow_forgejo_url` is given |
 | `bugflow_poll_interval_seconds` | `poller` | Seconds between polls. Default `60` |
 
+### Applications
+
+An application that is not a forge starts work in a tenant's worker by
+a signed webhook to one of the tenant's sources,
+`/hooks/{tenant}/{source}` on the ingress. The ingress checks the
+signature by the Standard Webhooks scheme, and starts the workflow
+`Receive` in the namespace and on the task queue the source names,
+with the source's name, the delivery's headers and its body as text.
+The run's id is `receive/{source}/{webhook-id}`, so a redelivery
+starts nothing new (ADR 010).
+
+| Variable | Read by | Is |
+|---|---|---|
+| `bugflow_hook_sources` | `ingress` | The sources, as `tenant/source=namespace/task-queue` separated by commas: `business-development/crm=business-development/crm-receive`. Not written if empty, and then the next two are not read |
+| `vault_bugflow_hook_secrets` | `ingress` | Each source's secret, as `tenant/source=whsec_...` separated by commas. Every source needs one |
+| `vault_bugflow_hook_secrets_previous` | `ingress` | A source's previous secret, in the same form, supplied only while it is rotated. Not written if empty |
+
 ### Models
 
 | Variable | Read by | Is |

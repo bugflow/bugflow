@@ -5,6 +5,9 @@
 Proposed, 2026-11-04. Amended, 2026-11-10: ADR 011 lets more than one
 tenant compose the review part, each with a policy deployment in force
 of its own.
+Amended, 2026-12-10: a forge's deliveries and a managed agent's
+completion keep their own routes, and only an application that is not
+a forge posts to a tenant's source; see "Forges keep their routes".
 
 ## Context
 
@@ -163,6 +166,29 @@ completion goes the same way. `bugflow webhooks` registers hooks at
 the tenant's path, and the poller posts to it. Another product's
 application posts to `/hooks/{namespace}/{product}`, signed with that
 source's secret.
+
+### Forges keep their routes
+
+ADR 011 hands one forge delivery to every tenant whose gnome judges
+the repository. A GitHub App posts every delivery to one address, so
+the ingress cannot learn the tenant from the path, and a delivery that
+reaches several tenants cannot be one tenant's `Receive`. A forge's
+deliveries and a managed agent's completion therefore keep their
+routes, `/webhooks/github`, `/webhooks/forgejo` and
+`/webhooks/managed-agent`, and the pull-request pipeline stays in the
+ingress.
+
+An application that is not a forge posts to
+`/hooks/{tenant}/{source}`. The ingress's settings list each source
+with the namespace and task queue its `Receive` runs on, which may be
+a queue of the tenant's product rather than the review part's, and
+give each source a Standard Webhooks secret, with a previous secret
+for rotation. The ingress starts `Receive` with one argument, an
+object of the source's name, the delivery's headers and its body as
+text, under the id `receive/{source}/{webhook-id}`. A redelivery while
+that run is open joins it, and one after it has closed starts nothing.
+Starting the workflow with its argument needs no signal name in the
+contract.
 
 ### Provisioning
 

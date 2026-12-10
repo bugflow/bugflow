@@ -20,6 +20,7 @@ import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from standardwebhooks import Webhook
 
 from bugflow.apps.ingress.ingress import (
     REQUIRED,
@@ -274,3 +275,47 @@ def test_the_parts_another_server_adds_are_used(database_url: str) -> None:
     with TestClient(app):
         pass
     assert built == [temporal]
+
+
+def test_a_source_s_delivery_starts_receive_in_its_namespace(
+    database_url: str,
+) -> None:
+    """The sources are read from the settings, the ingress connects to
+    each one's namespace, and a delivery signed with a source's secret
+    starts ``Receive`` there (ADR 010)."""
+    clients: dict[str, FakeClient] = {}
+
+    async def connect(settings: TemporalSettings) -> Any:
+        clients[settings.namespace] = FakeClient()
+        return clients[settings.namespace]
+
+    environ = environment(database_url) | {
+        "HOOK_SOURCES": "business-development/crm=bd/crm-receive",
+        "HOOK_SECRETS": f"business-development/crm={HOOK_SECRET}",
+    }
+    body = b'{"id": 7}'
+    with TestClient(app_from_environment(environ, connect=connect)) as client:
+        response = client.post(
+            "/hooks/business-development/crm",
+            content=body,
+            headers=hook_signed(body),
+        )
+    assert response.status_code == 202
+    assert set(clients) == {"default", "bd"}
+    (started,) = clients["bd"].started
+    assert started["source"] == "crm"
+    assert started["body"] == '{"id": 7}'
+
+
+HOOK_SECRET = "whsec_" + "Y3JtLXNlY3JldA" + "=="
+
+
+def hook_signed(body: bytes) -> dict[str, str]:
+    timestamp = datetime.now(UTC)
+    return {
+        "webhook-id": "msg_1",
+        "webhook-timestamp": str(int(timestamp.timestamp())),
+        "webhook-signature": Webhook(HOOK_SECRET).sign(
+            msg_id="msg_1", timestamp=timestamp, data=body.decode()
+        ),
+    }
