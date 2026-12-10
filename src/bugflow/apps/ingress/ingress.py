@@ -13,6 +13,10 @@ A server has one ingress and a worker for each tenant (ADR 011). A
 delivery is handed to the workflow of each tenant whose gnome judges
 the repository, in that tenant's namespace; ``fan_out`` chooses them.
 
+An application that is not a forge sends its deliveries to a tenant's
+source, ``/hooks/{tenant}/{source}``, and each starts the workflow
+``Receive`` in the namespace the source names; ``hooks`` holds them.
+
 Run by uvicorn with ``--factory``, as ``app_from_environment``.
 """
 
@@ -34,6 +38,14 @@ from standardwebhooks import Webhook, WebhookVerificationError
 from temporalio.client import Client
 
 from bugflow.apps.ingress.fan_out import TenantStarters
+from bugflow.apps.ingress.hooks import (
+    DELIVERY_HEADER,
+    HookReceiver,
+    HookSource,
+    HookUnavailableError,
+    TemporalHooks,
+    hook_sources_from,
+)
 from bugflow.apps.shared.boundaries import Defaulted, settling_for
 from bugflow.apps.shared.deploying import checks_from
 from bugflow.apps.shared.journals import (
@@ -156,6 +168,8 @@ def create_app(
     review_webhook_secret: str = "",
     instrument: Callable[[FastAPI], None] | None = None,
     forgejo_url: str | None = None,
+    hook_sources: Mapping[tuple[str, str], HookSource] | None = None,
+    hooks: HookReceiver | None = None,
 ) -> FastAPI:
     """The ingress, verifying each delivery against the webhook secret.
 
@@ -172,9 +186,13 @@ def create_app(
     ``forgejo_url`` identifies the forge whose signed deliveries this route
     accepts. Only HTTPS endpoints supply a canonical origin.
 
-    ``receive`` and ``receive_completion`` may be set later, by
-    ``lifespan``, as ``app.state.receive`` and
-    ``app.state.receive_completion``.
+    ``hook_sources`` are the sources an application that is not a
+    forge sends deliveries to, by tenant and source, and ``hooks``
+    starts the workflow each delivery reaches.
+
+    ``receive``, ``receive_completion`` and ``hooks`` may be set later,
+    by ``lifespan``, as ``app.state.receive``,
+    ``app.state.receive_completion`` and ``app.state.hooks``.
     """
     if not secret:
         raise ValueError("a webhook secret is required")
@@ -183,6 +201,8 @@ def create_app(
     app = FastAPI(title="bugflow ingress", lifespan=lifespan)
     app.state.receive = receive
     app.state.receive_completion = receive_completion
+    app.state.hooks = hooks
+    sources = dict(hook_sources or {})
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -308,6 +328,46 @@ def create_app(
             status_code=202,
         )
 
+    @app.post("/hooks/{tenant}/{source}")
+    async def hook(tenant: str, source: str, request: Request) -> JSONResponse:
+        """A delivery from a tenant's source: verified, then handed on.
+
+        Signed by the Standard Webhooks scheme with the source's own
+        secret, so one source's secret leaking opens one route. The
+        body is handed on as it came; the tenant's ``Receive`` reads
+        it.
+        """
+        found = sources.get((tenant, source))
+        if found is None:
+            return JSONResponse(
+                {"error": f"{tenant} has no source {source}"},
+                status_code=404,
+            )
+        body = await request.body()
+        headers = dict(request.headers)
+        if not found.verified(body, headers):
+            return JSONResponse(
+                {"error": "signature does not match"}, status_code=401
+            )
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            return JSONResponse(
+                {"error": "delivery body is not UTF-8"}, status_code=400
+            )
+        delivery_id = headers[DELIVERY_HEADER]
+        receiver: HookReceiver = request.app.state.hooks
+        try:
+            workflow_id = await receiver.receive(
+                found, delivery_id, headers, text
+            )
+        except HookUnavailableError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=503)
+        return JSONResponse(
+            {"delivery_id": delivery_id, "workflow_id": workflow_id},
+            status_code=202,
+        )
+
     if instrument is not None:
         instrument(app)
     return app
@@ -381,6 +441,10 @@ def app_from_environment(
     - ``TENANT`` and ``TENANTS``, as ``apps/shared/tenancy.py`` reads
       them: the ingress's own tenant, and the other tenants whose
       workers a delivery reaches, each in its own namespace (ADR 011).
+    - ``HOOK_SOURCES``, ``HOOK_SECRETS`` and ``HOOK_SECRETS_PREVIOUS``,
+      as ``apps/ingress/hooks.py`` reads them: the sources an
+      application that is not a forge sends deliveries to, and what
+      each signs them with. Unset, there are none.
     - ``BUILD_SHA``: the full git sha of the build, recorded with every
       journal entry.
     - ``POLICY_CHECKS``: the checks this server performs, as the API
@@ -414,6 +478,7 @@ def app_from_environment(
     build = build_sha(environ)
     checks = checks_from(environ)
     own = tenant_from(environ)
+    hook_sources = hook_sources_from(environ)
     # Where each other tenant's worker is: its own namespace and queue,
     # at the same Temporal server.
     elsewhere = {
@@ -513,6 +578,16 @@ def app_from_environment(
                 say=say,
             )
         )
+        # One client for each namespace a source sends to; the own
+        # namespace's is the one connected above.
+        clients = {settings.namespace: client}
+        for namespace in sorted(
+            {one.namespace for one in hook_sources.values()} - set(clients)
+        ):
+            clients[namespace] = await connecting(
+                replace(settings, namespace=namespace)
+            )
+        app.state.hooks = TemporalHooks(clients)
         try:
             yield
         finally:
@@ -525,4 +600,5 @@ def app_from_environment(
         review_webhook_secret=environ.get("REVIEW_WEBHOOK_SECRET", ""),
         instrument=added.instrument,
         forgejo_url=environ.get("FORGEJO_URL"),
+        hook_sources=hook_sources,
     )
