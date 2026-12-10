@@ -329,6 +329,10 @@ calibration, glossary, editor.
 - A server with an editor in force writes each review comment with it.
 - A link the draft does not hold is never posted.
 - A failing finding the draft shows is never left out of the comment.
+- A comment that keeps none of the draft's links is never posted.
+- A comment that gives reasons and then has nothing to raise is never
+  posted.
+- A comment in a script the draft does not hold is never posted.
 
 **Deployment**
 
