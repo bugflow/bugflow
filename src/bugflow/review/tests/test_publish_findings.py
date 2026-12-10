@@ -164,6 +164,7 @@ def publisher(
     enforcement: Enforcement | None = None,
     submissions: "Submissions | None" = None,
     editor: "FakeEditor | None" = None,
+    quotable: dict[str, Callable[[Submission], str]] | None = None,
 ) -> PublishFindingsUseCase:
     bound = enforcement or (
         gate(governing)
@@ -178,6 +179,7 @@ def publisher(
         agents=AGENTS if agents is None else agents,
         submissions=submissions,
         editor=editor,
+        quotable=quotable,
     )
 
 
@@ -1476,6 +1478,92 @@ def test_a_rewrite_is_recorded_once_for_one_finding() -> None:
     assert (
         sum(e.event_type == "finding.rewritten" for e in journal.entries) == 1
     )
+
+
+def changes(document: str) -> Submission:
+    """A pull request whose one change adds these lines to a page."""
+    return Submission(
+        title="Reword the home page",
+        body="Shorter sentences.",
+        commits=(SubmissionCommit(sha=f"{1:040x}", message="Reword it"),),
+        files=(
+            SubmissionFile(
+                path="content/index.md",
+                additions=1,
+                deletions=0,
+                patch=f"@@ -1 +1 @@\n+{document}",
+            ),
+        ),
+    )
+
+
+def patches(submission: Submission) -> str:
+    return "\n".join(f.patch or "" for f in submission.files)
+
+
+#: A page policy, whose quotes come from the pages a pull request
+#: changes and not from its description.
+PAGES: dict[str, Callable[[Submission], str]] = {"WV-01": patches}
+
+
+def on_the_page(quote: str) -> Finding:
+    return finding(
+        "warn",
+        f'"{quote}": marketing register.',
+        policy_id="WV-01",
+        subject=f'page "{quote}"',
+    )
+
+
+def test_a_page_finding_on_an_unchanged_pull_request_is_carried() -> None:
+    journal = QueryableJournal()
+    texts = Submissions(a=changes("A seamless way to apply."))
+    publish = publisher(
+        journal=journal, enabled=True, submissions=texts, quotable=PAGES
+    )
+    flagged = on_the_page("seamless way to apply")
+    observed(journal, RUN, snapshot="a")
+    raised(journal, RUN, flagged)
+    publish.execute(
+        request(flagged, run=RUN).model_copy(update={"snapshot_id": "a"})
+    )
+
+    observed(journal, SECOND, snapshot="a")
+    response = publish.execute(
+        request(run=SECOND).model_copy(update={"snapshot_id": "a"})
+    )
+
+    assert response.carried == (flagged,)
+    assert not any(
+        e.event_type == "finding.rewritten" for e in journal.entries
+    )
+
+
+def test_a_page_finding_whose_line_changed_is_rewritten() -> None:
+    journal = QueryableJournal()
+    texts = Submissions(
+        a=changes("A seamless way to apply."), b=changes("A way to apply.")
+    )
+    publish = publisher(
+        journal=journal, enabled=True, submissions=texts, quotable=PAGES
+    )
+    gone = on_the_page("seamless way to apply")
+    observed(journal, RUN, snapshot="a")
+    raised(journal, RUN, gone)
+    publish.execute(
+        request(gone, run=RUN).model_copy(update={"snapshot_id": "a"})
+    )
+
+    observed(journal, SECOND, snapshot="b")
+    response = publish.execute(
+        request(run=SECOND).model_copy(update={"snapshot_id": "b"})
+    )
+
+    assert response.carried == ()
+    (entry,) = [
+        e for e in journal.entries if e.event_type == "finding.rewritten"
+    ]
+    assert entry.payload["subject"] == gone.subject
 
 
 def test_without_a_text_to_read_nothing_is_rewritten() -> None:

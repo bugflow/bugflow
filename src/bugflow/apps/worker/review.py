@@ -82,6 +82,7 @@ from bugflow.apps.worker.litellm_judge import (
     MODEL_CLASS_VARIABLES,
     LiteLLMJudge,
     judged_texts,
+    quotable_texts,
 )
 from bugflow.apps.worker.parts import WorkerParts
 from bugflow.apps.worker.pull_request import PullRequestWorkflow
@@ -421,6 +422,7 @@ def activities_from_environment(
             {runner.runner: runner.fingerprint} if runner else {},
         ),
         summaries=policy_summaries(reviewers.policies),
+        quotable=quotable_texts(reviewers.policies),
         sites=clause_sites(agents),
         editor=comment_editor_from_environment(environ, reviewers, objects),
         reviewers=dispatch,
