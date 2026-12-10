@@ -72,8 +72,8 @@ PULL_REQUEST_PROCESSES = ("evaluate-pull-request", "collect-at-close")
 SETTLING_WINDOW = "60s"
 
 _GENERATED = (
-    "# Written by `bugflow standards` from standards.toml. Change that\n"
-    "# file and run the command again; an edit here is overwritten.\n"
+    "# Made by the server from the binding's standards.toml when the\n"
+    "# binding is deployed. Change standards.toml; this file is not kept.\n"
 )
 _MONEY = re.compile(r"^(\d+(?:\.\d+)?) USD$")
 _TABLES = frozenset({"tenant", "gnome", "repository", "periodic"})
@@ -84,6 +84,15 @@ _REPOSITORY_KEYS = frozenset(
 _PERIODIC_KEYS = frozenset(
     {"reviewer", "gnome", "repositories", "every", "at", "spend", "strictness"}
 )
+
+
+def without_header(text: str) -> str:
+    """The text of a made file without the comment lines it opens with,
+    which name what made it and have changed between releases."""
+    lines = text.splitlines(keepends=True)
+    while lines and lines[0].startswith("#"):
+        lines.pop(0)
+    return "".join(lines)
 
 
 class StandardsError(ValueError):
