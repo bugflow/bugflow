@@ -100,6 +100,7 @@ from bugflow.review.domain.errors import JudgeTemporarilyUnavailableError
 from bugflow.review.domain.models.delegation import Handle, Run
 from bugflow.review.domain.models.evaluation import Answerable
 from bugflow.review.domain.models.gnome_setting import DEFAULT_TENANT
+from bugflow.review.domain.models.submission import Submission
 from bugflow.review.domain.repositories.judge_archive import (
     JudgeArchiveRepository,
 )
@@ -339,6 +340,9 @@ class ReviewActivities:
         conversation: ForgeConversationService | None = None,
         agents: Mapping[str, tuple[str, ...]] | None = None,
         summaries: Mapping[str, str] | None = None,
+        # The text each judged policy's quotes come from, by policy id,
+        # which a finding raised earlier is read against again.
+        quotable: Mapping[str, Callable[[Submission], str]] | None = None,
         # Where each reviewer's gnome publishes its pages, by reviewer
         # id, which a comment links each clause it cites to.
         sites: Mapping[str, str] | None = None,
@@ -496,6 +500,7 @@ class ReviewActivities:
             or SettledEnforcement(InMemoryGnomeSettings()),
             agents=agents,
             summaries=summaries,
+            quotable=quotable,
             submissions=submissions,
             sites=sites,
             editor=editor,

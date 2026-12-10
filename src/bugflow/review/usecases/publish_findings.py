@@ -32,7 +32,8 @@ Which findings count:
 - A warning that was chosen to be kept out of the pull request is left
   out the same way, and a "finding withheld" fact is recorded.
 - A finding that quotes words stands for as long as those words are in
-  the pull request and the corpus is the one that raised it. It is
+  the text its policy showed the judge, such as the description or a
+  document's changed lines, and the corpus is the one that raised it. It is
   counted and shown even if this evaluation did not raise it again.
   Such a finding is called carried here. It goes when the words
   change, when its policy is dismissed, or when an evaluation under a
@@ -62,7 +63,13 @@ posted instead.
 """
 
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import asdict
 
 from pydantic import BaseModel, ConfigDict
@@ -122,6 +129,7 @@ from bugflow.review.domain.values.passage import (
     quoted,
     same_passage,
     stands,
+    unmarked,
 )
 from bugflow.review.domain.values.review_comments import (
     agent_comment,
@@ -404,6 +412,7 @@ class PublishFindingsUseCase:
         sites: Mapping[str, str] | None = None,
         editor: CommentEditorService | None = None,
         tenant: str = DEFAULT_TENANT,
+        quotable: Mapping[str, Callable[[Submission], str]] | None = None,
     ) -> None:
         """``forge`` writes to the pull request. ``enforcement`` says which
         reviewers publish on a repository, and which of them gate and so
@@ -420,7 +429,11 @@ class PublishFindingsUseCase:
         reviewers are (ADR 012), which names each commit status: the
         reviewer's id for the default tenant, and ``tenant/id`` for
         any other, so two tenants' reviewers of one id set two
-        statuses.
+        statuses. ``quotable`` gives, by policy id, the text of a pull
+        request that the policy's quotes must come from, as the judge
+        reads it. A finding of a policy absent from it is read against
+        the pull request's title, description, commit messages and
+        paths.
         """
         self._tenant = tenant
         self._editor = editor
@@ -432,6 +445,7 @@ class PublishFindingsUseCase:
         self._agents = dict(agents or {})
         self._summaries = dict(summaries or {})
         self._sites = dict(sites or {})
+        self._quotable = dict(quotable or {})
 
     def _owner(self, finding: Finding) -> str:
         """The reviewer whose comment shows a finding: the one whose policy
@@ -458,12 +472,31 @@ class PublishFindingsUseCase:
         except SubmissionNotFoundError:
             return None
 
-    def _text(self, request: PublishFindingsRequest) -> str | None:
-        """Everything the pull request says that a policy may quote, as
-        this evaluation read it. None if it cannot be read back.
+    def _texts(
+        self, request: PublishFindingsRequest
+    ) -> Callable[[Finding], str] | None:
+        """What reads, for a finding, the text of the pull request that
+        its policy's quotes come from, as this evaluation read it: a
+        document policy's documents, a patch policy's patches. None if
+        the pull request cannot be read back.
         """
         submission = self._submission(request)
-        return None if submission is None else passages(submission)
+        if submission is None:
+            return None
+        read: dict[str, str] = {}
+
+        def text_of(finding: Finding) -> str:
+            policy = finding.policy_id
+            if policy not in read:
+                quotable = self._quotable.get(policy)
+                read[policy] = (
+                    passages(submission)
+                    if quotable is None
+                    else unmarked(quotable(submission))
+                )
+            return read[policy]
+
+        return text_of
 
     def _edited(
         self,
@@ -606,7 +639,7 @@ class PublishFindingsUseCase:
         journal: JournalService,
         request: PublishFindingsRequest,
         current: Sequence[Finding],
-        text: str | None,
+        text: Callable[[Finding], str] | None,
         dismissed_policies: Collection[str],
         kept_back: Collection[tuple[str, str, str]],
     ) -> list[Finding]:
@@ -615,10 +648,10 @@ class PublishFindingsUseCase:
 
         It takes the latest record of every finding ever raised on the
         pull request, and keeps one if all of these hold: it quotes words
-        that are still in the text; the evaluation that raised it ran
-        under the present corpus version; its policy is not dismissed and
-        it is not kept out; and nothing in ``current`` is the same
-        finding.
+        that are still in the text its policy reads; the evaluation that
+        raised it ran under the present corpus version; its policy is not
+        dismissed and it is not kept out; and nothing in ``current`` is
+        the same finding.
         """
         if text is None:
             return []
@@ -643,7 +676,7 @@ class PublishFindingsUseCase:
                 continue
             if any(same_passage(f, c) for c in carried):
                 continue
-            if stands(f, text):
+            if stands(f, text(f)):
                 carried.append(f)
         return carried
 
@@ -652,7 +685,7 @@ class PublishFindingsUseCase:
         journal: JournalService,
         request: PublishFindingsRequest,
         previous: Sequence[Finding],
-        text: str | None,
+        text: Callable[[Finding], str] | None,
     ) -> list[Finding]:
         """The earlier findings whose quoted words are no longer in the
         pull request, and for which that has not been recorded before.
@@ -670,7 +703,7 @@ class PublishFindingsUseCase:
         for f in previous:
             if _identity(f) in already or _identity(f) in gone:
                 continue
-            if stands(f, text) is False:
+            if stands(f, text(f)) is False:
                 gone[_identity(f)] = f
         return list(gone.values())
 
@@ -800,7 +833,7 @@ class PublishFindingsUseCase:
             if f.policy_id not in dismissed_policies
             and _identity(f) not in kept_back
         ]
-        text = self._text(request)
+        text = self._texts(request)
         carried = self._carried(
             journal, request, current, text, dismissed_policies, kept_back
         )

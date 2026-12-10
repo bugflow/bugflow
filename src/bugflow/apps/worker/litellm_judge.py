@@ -589,6 +589,24 @@ def _wired(
     )
 
 
+def quotable_texts(
+    policies: Mapping[str, Mapping[str, PolicyText]],
+) -> dict[str, Callable[[Submission], str]]:
+    """The text each judged policy's quotes must come from, by policy
+    id, as ``wire`` gives the judge it: the publisher reads a finding
+    raised earlier against the same text. ``policies`` is each
+    reviewer's parsed policies, by reviewer id then policy id. A policy
+    whose evidence this judge does not render is left out."""
+    found: dict[str, Callable[[Submission], str]] = {}
+    for of_agent in policies.values():
+        for policy_id, text in of_agent.items():
+            if text.evidence == GLOSSARY_SUBJECT:
+                found[policy_id] = _glossed_document_text
+            elif text.evidence in EVIDENCE:
+                found[policy_id] = EVIDENCE[text.evidence][1]
+    return found
+
+
 def wire(
     texts: Mapping[str, PolicyText],
     glossary: Mapping[str, str] | None = None,

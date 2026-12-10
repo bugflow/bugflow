@@ -25,6 +25,7 @@ from bugflow.apps.worker.litellm_judge import (
     LiteLLMJudge,
     Violation,
     _severity,
+    quotable_texts,
     report_schema,
     wire,
 )
@@ -836,6 +837,15 @@ def test_the_judge_renders_every_subject_a_policy_may_name() -> None:
     assert {policy.evidence for policy in TEXTS.values()} == set(
         JUDGED_SUBJECTS
     )
+
+
+def test_a_finding_is_read_back_against_the_text_its_judge_checked() -> None:
+    judged = wire(TEXTS)
+    quotable = quotable_texts({"reviewer": TEXTS})
+    assert {
+        policy_id: quotable[policy_id] is policy.quotable
+        for policy_id, policy in judged.items()
+    } == dict.fromkeys(judged, True)
 
 
 def test_a_policy_naming_evidence_the_judge_cannot_render_is_refused() -> None:
