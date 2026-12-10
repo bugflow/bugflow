@@ -15,6 +15,8 @@ from bugflow.review.domain.errors import (
 from bugflow.review.domain.models.comment_edit import (
     CommentDraft,
     EditedComment,
+    ends_with_nothing_to_raise,
+    foreign_script,
     says_nothing_to_raise,
 )
 from bugflow.review.domain.models.doctrine import DoctrineText
@@ -2099,14 +2101,117 @@ def test_the_links_the_draft_holds_are_counted_with_those_kept() -> None:
     assert GIT_4_PAGE in body
 
 
+#: A second named clause, so that a draft can hold two links.
+LINE_LENGTH = "**RULE-104. Short lines.**"
+LINE_LENGTH_PAGE = f"{SITE}doctrine/#RULE-104"
+
+
 def test_a_link_dropped_by_the_editor_is_counted_as_not_kept() -> None:
     journal = QueryableJournal()
-    linking_publisher(
-        RecordingForge(), journal, FakeEditor("Split the retry out.")
-    ).execute(linking(finding("warn", "two changes")))
+    editor = FakeEditor(f"Split the retry out ([one reason]({GIT_4_PAGE})).")
+    linking_publisher(RecordingForge(), journal, editor).execute(
+        request(
+            finding("warn", "two changes"),
+            replace(finding("warn", "long line"), clause="RULE-104"),
+        ).model_copy(
+            update={"clauses": {"RULE-103": GIT_3, "RULE-104": LINE_LENGTH}}
+        )
+    )
+    (draft,) = editor.drafts
+    assert links_in(draft.text) == {GIT_4_PAGE, LINE_LENGTH_PAGE}
     (edit,) = edits(journal)
     assert edit.status == "edited"
-    assert (edit.links_in_draft, edit.links_kept) == (1, 0)
+    assert (edit.links_in_draft, edit.links_kept) == (2, 1)
+
+
+def refused_with(editor: FakeEditor, *findings: Finding) -> CommentEdit:
+    """What is recorded of an edit the server refuses, having checked
+    that the draft was posted in its place."""
+    forge = RecordingForge()
+    journal = QueryableJournal()
+    linking_publisher(forge, journal, editor).execute(linking(*findings))
+    ((_, body),) = forge.comments
+    assert GIT_4_PAGE in body
+    assert editor.text not in body
+    (edit,) = edits(journal)
+    assert edit.posted == edit.draft
+    return edit
+
+
+@pytest.mark.model(
+    "Editor",
+    "A comment that keeps none of the draft's links is never posted.",
+)
+def test_an_edit_that_keeps_no_link_leaves_the_draft_posted() -> None:
+    edit = refused_with(
+        FakeEditor("Split the retry out."), finding("warn", "two changes")
+    )
+    assert edit.status == "refused: the editor kept none of the draft's links"
+
+
+@pytest.mark.model(
+    "Editor",
+    "A comment that gives reasons and then has nothing to raise is never "
+    "posted.",
+)
+def test_reasons_then_nothing_to_raise_leave_the_draft_posted() -> None:
+    edit = refused_with(
+        FakeEditor(
+            f"The [one reason]({GIT_4_PAGE}) point is weak here.\n\n"
+            "Nothing to raise."
+        ),
+        finding("warn", "two changes"),
+    )
+    assert edit.status == (
+        "refused: the editor gave its reasons and then found nothing to raise"
+    )
+
+
+@pytest.mark.model(
+    "Editor",
+    "A comment in a script the draft does not hold is never posted.",
+)
+def test_an_edit_in_another_script_leaves_the_draft_posted() -> None:
+    edit = refused_with(
+        FakeEditor(f"Разделите изменения: [одна причина]({GIT_4_PAGE})."),
+        finding("warn", "two changes"),
+    )
+    assert edit.status == (
+        "refused: the editor wrote in Cyrillic script, which the draft "
+        "does not"
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "draft", "foreign"),
+    [
+        ("Split the retry out.", "Violates One reason.", None),
+        ("Разделите изменения.", "Violates One reason.", "CYRILLIC"),
+        # The author wrote in Russian, so the draft quotes it.
+        ("Разделите изменения.", 'Violates: "Добавить опрос"', None),
+        ("Разделите [это](https://example.org/a).", "Violates.", "CYRILLIC"),
+        ("", "Violates One reason.", None),
+    ],
+)
+def test_an_answer_is_foreign_in_a_script_the_draft_hardly_holds(
+    answer: str, draft: str, foreign: str | None
+) -> None:
+    assert foreign_script(answer, draft) == foreign
+
+
+@pytest.mark.parametrize(
+    ("text", "ends"),
+    [
+        ("Weak points.\n\nNothing to raise.", True),
+        ("Weak points.\n**Nothing to raise.**", True),
+        ("Nothing to raise.", False),
+        ("Nothing to raise.\n\nBut one more thing.", False),
+    ],
+)
+def test_an_answer_may_end_by_withdrawing_everything(
+    text: str, ends: bool
+) -> None:
+    assert ends_with_nothing_to_raise(text) is ends
 
 
 @pytest.mark.model(

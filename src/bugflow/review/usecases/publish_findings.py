@@ -54,8 +54,10 @@ fact keeps the draft and what was posted, or why the draft was posted
 as it was. The editor writes at observe too, where nothing is posted,
 so the journal holds what it would have said. The editor may shorten
 the draft, but its comment keeps the clause link of every failing
-finding the draft shows; one that drops one is not posted, and the
-draft is. An editor that finds
+finding the draft shows, keeps at least one of the draft's links, and
+is written in a script the draft holds; a comment that breaks one of
+these is not posted, and the draft is. So is one that gives reasons
+and then says there is nothing to raise. An editor that finds
 nothing in the draft the author needs to read says so in the words
 ``NOTHING_TO_RAISE`` holds, and no comment is posted. If the draft
 has a failure, or reports something the author fixed, the draft is
@@ -88,6 +90,8 @@ from bugflow.review.domain.facts import (
 )
 from bugflow.review.domain.models.comment_edit import (
     CommentDraft,
+    ends_with_nothing_to_raise,
+    foreign_script,
     says_nothing_to_raise,
 )
 from bugflow.review.domain.models.doctrine import DoctrineText
@@ -169,6 +173,47 @@ def links_in(text: str) -> frozenset[str]:
     """The links a text holds, each once, without the punctuation a
     sentence ends one with."""
     return frozenset(found.rstrip(".,;:") for found in _LINK.findall(text))
+
+
+def _refusal(
+    text: str,
+    shown: str,
+    held: frozenset[str],
+    found: frozenset[str],
+    failing: Collection[str],
+) -> str | None:
+    """Why the editor's answer ``text`` to the draft ``shown`` is not
+    posted, or None if it is. ``held`` and ``found`` are the links of
+    the draft and of the answer, and ``failing`` those of the failing
+    findings the draft shows. Each refused answer withdraws what the
+    reviewers said, or cannot be read beside it."""
+    invented = sorted(found - held)
+    if invented:
+        # A link the draft did not hold leads the author somewhere
+        # nothing vouches for.
+        return (
+            f"the editor added a link the draft does not hold: {invented[0]}"
+        )
+    dropped = sorted((set(failing) & held) - found)
+    if dropped:
+        # The label and the commit status count each failing finding,
+        # so the comment must show it.
+        return f"the editor dropped a failing finding: {dropped[0]}"
+    if ends_with_nothing_to_raise(text):
+        # Reasons for dropping each point, then nothing to raise: the
+        # editor argues with the reviewers in the author's comment.
+        return "the editor gave its reasons and then found nothing to raise"
+    if held and not held & found:
+        # A comment that names no rule gives the author nothing to
+        # read or argue with.
+        return "the editor kept none of the draft's links"
+    foreign = foreign_script(text, shown)
+    if foreign:
+        return (
+            f"the editor wrote in {foreign.title()} script, which the "
+            "draft does not"
+        )
+    return None
 
 
 def unmarked_draft(draft: str) -> str:
@@ -579,38 +624,18 @@ class PublishFindingsUseCase:
                 tuple(edited.calls),
             )
         found = links_in(text)
-        invented = sorted(found - held)
-        if invented:
-            # A link the draft did not hold leads the author somewhere
-            # nothing vouches for. The draft is posted instead.
+        refusal = _refusal(
+            text,
+            shown,
+            held,
+            found,
+            {link for one in parts for link in one.failing_links},
+        )
+        if refusal:
             return (
                 draft,
                 CommentEdit(
-                    status=(
-                        "refused: the editor added a link the draft does "
-                        f"not hold: {invented[0]}"
-                    ),
-                    draft=shown,
-                    posted=shown,
-                    model=edited.model,
-                    reviewers=reviewers,
-                    links_in_draft=len(held),
-                    links_kept=len(held),
-                ),
-                tuple(edited.calls),
-            )
-        required = {link for one in parts for link in one.failing_links}
-        dropped = sorted((required & held) - found)
-        if dropped:
-            # The label and the commit status count each failing finding,
-            # so the comment must show it. The draft is posted instead.
-            return (
-                draft,
-                CommentEdit(
-                    status=(
-                        "refused: the editor dropped a failing finding: "
-                        f"{dropped[0]}"
-                    ),
+                    status=f"refused: {refusal}",
                     draft=shown,
                     posted=shown,
                     model=edited.model,

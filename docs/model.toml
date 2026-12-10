@@ -218,6 +218,18 @@ group = "Editor"
 text = "A failing finding the draft shows is never left out of the comment."
 
 [[requirement]]
+group = "Editor"
+text = "A comment that keeps none of the draft's links is never posted."
+
+[[requirement]]
+group = "Editor"
+text = "A comment that gives reasons and then has nothing to raise is never posted."
+
+[[requirement]]
+group = "Editor"
+text = "A comment in a script the draft does not hold is never posted."
+
+[[requirement]]
 group = "Deployment"
 text = "The binding's pipeline runs bugflow deploy-policies when a change to the binding is merged."
 held_by = "the binding's pipeline"
