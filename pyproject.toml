@@ -40,7 +40,7 @@ dependencies = [
 
 [tool.uv.sources]
 pyposlib = { git = "https://github.com/ClankaOperatingSystem/pyposlib.git", rev = "6b00d568036cd9fdec6ee0c2066790aedd23ed47" }
-telemetry-juice = { git = "https://github.com/monkeypants/telemetry-juice.git", rev = "6316baf07cf0ae2d05ea6c6171afc02aeba6cadf" }
+telemetry-juice = { git = "https://github.com/monkeypants/telemetry-juice.git", rev = "efb1e1232a8fb9cc514c47c4d7fbb5226659bb85" }
 
 [project.scripts]
 bugflow = "bugflow.apps.command.command:main"

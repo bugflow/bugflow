@@ -245,7 +245,7 @@ requires-dist = [
     { name = "pyposlib", git = "https://github.com/ClankaOperatingSystem/pyposlib.git?rev=6b00d568036cd9fdec6ee0c2066790aedd23ed47" },
     { name = "sqlalchemy", specifier = ">=2.0.52" },
     { name = "standardwebhooks", specifier = ">=1.1.0" },
-    { name = "telemetry-juice", extras = ["fastapi", "httpx2", "psycopg", "temporal"], git = "https://github.com/monkeypants/telemetry-juice.git?rev=6316baf07cf0ae2d05ea6c6171afc02aeba6cadf" },
+    { name = "telemetry-juice", extras = ["fastapi", "httpx2", "psycopg", "temporal"], git = "https://github.com/monkeypants/telemetry-juice.git?rev=efb1e1232a8fb9cc514c47c4d7fbb5226659bb85" },
     { name = "temporalio", specifier = ">=1.32.0" },
     { name = "uvicorn", specifier = ">=0.52.4" },
 ]
@@ -2071,8 +2071,8 @@ wheels = [
 
 [[package]]
 name = "telemetry-juice"
-version = "0.3.0"
-source = { git = "https://github.com/monkeypants/telemetry-juice.git?rev=6316baf07cf0ae2d05ea6c6171afc02aeba6cadf#6316baf07cf0ae2d05ea6c6171afc02aeba6cadf" }
+version = "0.4.0"
+source = { git = "https://github.com/monkeypants/telemetry-juice.git?rev=efb1e1232a8fb9cc514c47c4d7fbb5226659bb85#efb1e1232a8fb9cc514c47c4d7fbb5226659bb85" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-grpc" },
