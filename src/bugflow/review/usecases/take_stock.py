@@ -5,10 +5,14 @@ mark and now. This use case works out that range and records a new
 mark. It records the mark whether or not anything merged. Otherwise a
 layer with a quiet period would cover the same period again next time.
 
+A mark is one tenant's. Two tenants may each take stock of a repository
+on a layer of the same name, and neither starts from the other's mark.
+
 It reviews nothing. What is done with the range is up to the caller.
 """
 
 from bugflow.review.domain.facts import PR_MERGED, STOCKTAKE_TAKEN
+from bugflow.review.domain.models.gnome_setting import DEFAULT_TENANT
 from bugflow.review.domain.models.journal_facts import StocktakeTaken
 from bugflow.review.domain.models.stocktake import (
     Mark,
@@ -26,9 +30,15 @@ from bugflow.shared.domain.services.clock import ClockService
 
 
 class TakeStockUseCase:
-    def __init__(self, journal: JournalService, clock: ClockService) -> None:
+    def __init__(
+        self,
+        journal: JournalService,
+        clock: ClockService,
+        tenant: str = DEFAULT_TENANT,
+    ) -> None:
         self._journal = journal
         self._clock = clock
+        self._tenant = tenant
 
     def execute(self, request: TakeStockRequest) -> TakeStockResponse:
         journal = for_repository_origin(
@@ -67,6 +77,7 @@ class TakeStockUseCase:
                     workflow_id=request.correlation.workflow_id,
                     run_id=request.correlation.run_id,
                     payload={
+                        "tenant": self._tenant,
                         "layer": request.layer,
                         "since": (
                             taken.since.isoformat() if taken.since else None
@@ -94,8 +105,8 @@ class TakeStockUseCase:
     def _mark(
         self, request: TakeStockRequest, journal: RepositoryJournal
     ) -> Mark | None:
-        """The layer's latest mark on the repository, or None if it has
-        left none.
+        """The latest mark this tenant's layer left on the repository, or
+        None if it has left none.
 
         Journal entries are never changed, so there is a mark for every
         stocktake, and the last one is the mark. A mark is read from its
@@ -106,6 +117,7 @@ class TakeStockUseCase:
             for entry in journal.events(STOCKTAKE_TAKEN)
             if isinstance(entry.fact, StocktakeTaken)
             and entry.fact.layer == request.layer
+            and entry.fact.tenant == self._tenant
         ]
         if not marks:
             return None

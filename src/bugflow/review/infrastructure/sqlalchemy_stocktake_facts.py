@@ -1,10 +1,10 @@
 """The stocktake's five facts, unpacked into tables named for what one
 row is (ADR 007).
 
-A ``stocktake.taken`` row is one stocktake of a layer: the period it
-covered, the two commits a review of it compares and how many pull
-requests merged in it, each a row of its own. The latest for a layer is
-the layer's mark.
+A ``stocktake.taken`` row is one stocktake of a tenant's layer: the
+period it covered, the two commits a review of it compares and how many
+pull requests merged in it, each a row of its own. The latest for a
+tenant's layer is the layer's mark.
 
 A ``stocktake.dispatched`` row is a step of a stocktake review's
 dispatch, named by ``step``: ``dispatched`` with the runner and the
@@ -31,6 +31,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert
 
+from bugflow.review.domain.models.gnome_setting import DEFAULT_TENANT
 from bugflow.shared.domain.models.journal_entry import JournalEntry
 
 metadata = sa.MetaData()
@@ -59,6 +60,10 @@ stocktake = sa.Table(
     # where nothing merged.
     sa.Column("base_sha", sa.Text),
     sa.Column("head_sha", sa.Text),
+    # Whose layer took stock.
+    sa.Column(
+        "tenant", sa.Text, nullable=False, server_default=DEFAULT_TENANT
+    ),
     sa.Index("stocktake_layer_idx", "layer"),
 )
 
@@ -156,6 +161,7 @@ def unpack_taken(connection: sa.Connection, entry: JournalEntry) -> None:
         merged=p["merged"],
         base_sha=p["base_sha"],
         head_sha=p["head_sha"],
+        tenant=p.get("tenant", DEFAULT_TENANT),
     )
     _many(
         connection,

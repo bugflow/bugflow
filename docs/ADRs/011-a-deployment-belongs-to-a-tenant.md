@@ -43,6 +43,13 @@ apart. The typed table `policy_deploy` gains it too, and the
 `default`'s, and the column keeps that default, so a program older than
 the column writes rows that are still that tenant's.
 
+`stocktake` gains `tenant` too, and the `stocktake.taken` fact names it.
+A stocktake covers what merged since the layer's last one, and that mark
+is its tenant's: two tenants may take stock of one repository on layers
+of one name, and each covers the whole period since its own last
+stocktake. A stocktake held before the script is given the tenant that
+holds the deployment its journal row is stamped with.
+
 A tenant's name is lower case letters, digits and hyphens, the shape of
 the Temporal namespace a tenant is named for under ADR 010.
 
@@ -89,6 +96,7 @@ over the settings of other tenants' gnomes, which are theirs to keep.
   tenant. A server with one tenant names `default`.
 - A worker reviews by its own tenant's deployment and reads the
   settings of the gnomes it holds, and no other tenant's.
+- A stocktake starts from its own tenant's last mark.
 - The ingress hands a delivery to each tenant whose gnome judges the
   repository, in that tenant's namespace.
 - A reviewer's id is one tenant's on a server. A layer's name has one

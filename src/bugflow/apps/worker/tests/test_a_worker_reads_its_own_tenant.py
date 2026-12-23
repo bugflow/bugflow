@@ -4,11 +4,14 @@ its own tenant's settings, and no other tenant's (ADR 011, ADR 012).
 Skipped unless DATABASE_URL names a Postgres server.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from bugflow.apps.shared.deploying import deploying_over
+from bugflow.apps.shared.journals import review_journal
 from bugflow.apps.shared.policies import reviewers_in_force
 from bugflow.apps.worker.review import (
+    activities_from_environment,
     own_settings,
     parts_from_environment,
     watched_in,
@@ -29,9 +32,12 @@ from bugflow.method.infrastructure.sqlalchemy_policy_deployments import (
 from bugflow.method.tests.policy_files import REFERENCES
 from bugflow.review.domain.models.gnome_setting import GnomeSetting
 from bugflow.review.domain.values.checked_policy import CHECKS
+from bugflow.review.dtos.take_stock import TakeStockRequest
 from bugflow.review.infrastructure.sqlalchemy_gnome_settings import (
     SqlAlchemyGnomeSettings,
 )
+from bugflow.shared.domain.models.journal_entry import JournalEntry
+from bugflow.shared.domain.values.correlation import Correlation
 
 GADGETS = ("github", "example-org/gadgets")
 
@@ -140,3 +146,51 @@ def test_a_tenant_with_no_deployment_reviews_nothing_and_says_whose(
     assert parts.lines == (
         "reviews nothing: no policy deployment is in force for operations",
     )
+
+
+def test_each_worker_takes_stock_from_its_own_tenants_mark(
+    database_url: str,
+) -> None:
+    """Both tenants' weekly stocktakes of one repository cover the merge,
+    whichever runs first, and each one's next starts at its own mark."""
+    two_tenants(database_url)
+    deployments = SqlAlchemyPolicyDeployments(database_url)
+    review_journal(database_url, None).append(
+        [
+            JournalEntry(
+                event_id=uuid4(),
+                occurred_at=datetime.now(UTC) - timedelta(hours=1),
+                event_type="pr.merged",
+                forge=GADGETS[0],
+                repo=GADGETS[1],
+                pr_number=1,
+                commit_sha="a" * 40,
+                corpus_version=None,
+                workflow_id="pr/github/example-org/gadgets/1",
+                run_id="e-1",
+                payload={"delivery_id": "d-1"},
+            )
+        ]
+    )
+    merged = {}
+    for tenant in ("default", "brand"):
+        reviewers = reviewers_in_force(deployments, CHECKS, tenant=tenant)
+        assert reviewers is not None
+        activities = activities_from_environment(
+            {"DATABASE_URL": database_url}, reviewers
+        )
+        merged[tenant] = [
+            activities.take_stock(
+                TakeStockRequest(
+                    forge=GADGETS[0],
+                    repo=GADGETS[1],
+                    layer="weekly",
+                    correlation=Correlation(
+                        workflow_id="stocktake/github/example-org/gadgets",
+                        run_id=f"{tenant}-{turn}",
+                    ),
+                )
+            ).merged
+            for turn in (1, 2)
+        ]
+    assert merged == {"default": [1, 0], "brand": [1, 0]}

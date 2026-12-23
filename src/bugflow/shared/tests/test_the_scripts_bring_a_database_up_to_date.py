@@ -26,7 +26,7 @@ from bugflow.shared.infrastructure.migrations import (
 from bugflow.shared.tests.postgres import scratch_database
 from bugflow.shared.tests.test_the_journal_in_postgres import entry, rows
 
-LAST = "0032"
+LAST = "0033"
 #: The last script before the journal gained its keys, at which a
 #: database built by an earlier program's scripts is seeded below.
 BEFORE_KEYS = "0009"
@@ -1404,3 +1404,78 @@ def test_the_declarations_go_only_once_each_declaring_repository_is_set(
         engine.dispose()
     assert last_run(empty) == [LAST]
     assert "repository_enforcement" not in tables(empty)
+
+
+def test_a_stocktake_already_there_is_given_its_deployments_tenant(
+    empty: str,
+) -> None:
+    """Script 0033 reads the tenant from the policy deployment a
+    stocktake's journal row is stamped with. A row with no stamp, and
+    one whose deployment two tenants hold, are the default tenant's."""
+    upgrade(empty)
+    downgrade(empty, "0032")
+    engine = sa.create_engine(engine_url(empty))
+    stamps = {
+        "brands": "only-brand",
+        "shared": "both",
+        "unstamped": None,
+    }
+    try:
+        with engine.begin() as connection:
+            for tenant, commit in (
+                ("brand", "only-brand"),
+                ("brand", "both"),
+                ("default", "both"),
+            ):
+                connection.execute(
+                    sa.text(
+                        "INSERT INTO policy_deployment"
+                        " (tenant, repository, commit, content_hash)"
+                        " VALUES (:tenant, 'o/policies', :commit, 'h')"
+                    ),
+                    {"tenant": tenant, "commit": commit},
+                )
+            for key, stamp in stamps.items():
+                made = entry(key)
+                connection.execute(
+                    sa.text(
+                        "INSERT INTO stocktake_journal (event_id,"
+                        " occurred_at, event_type, forge, repo, workflow_id,"
+                        " run_id, policy_repository, policy_commit)"
+                        " VALUES (:event_id, :at, 'stocktake.taken', 'github',"
+                        " 'o/r', 'w', 'r', :repository, :commit)"
+                    ),
+                    {
+                        "event_id": made.event_id,
+                        "at": made.occurred_at,
+                        "repository": "o/policies" if stamp else None,
+                        "commit": stamp,
+                    },
+                )
+                connection.execute(
+                    sa.text(
+                        "INSERT INTO stocktake (event_id, layer, until,"
+                        " merged) VALUES (:event_id, 'weekly', :at, 0)"
+                    ),
+                    {"event_id": made.event_id, "at": made.occurred_at},
+                )
+
+        upgrade(empty)
+
+        with engine.connect() as connection:
+            tenants = {
+                key: connection.execute(
+                    sa.text(
+                        "SELECT tenant FROM stocktake WHERE event_id = :e"
+                    ),
+                    {"e": entry(key).event_id},
+                ).scalar_one()
+                for key in stamps
+            }
+    finally:
+        engine.dispose()
+    assert tenants == {
+        "brands": "brand",
+        "shared": "default",
+        "unstamped": "default",
+    }
