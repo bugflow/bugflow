@@ -491,7 +491,7 @@ class ReviewActivities:
         # What a layer takes stock of. It reads the journal and nothing
         # else, so it needs no forge and no runner: a stocktake of a
         # quiet period costs nothing.
-        self._take_stock = TakeStockUseCase(journal, clock)
+        self._take_stock = TakeStockUseCase(journal, clock, tenant)
         self._publish = PublishFindingsUseCase(
             ForgePublication(forge),
             journal,

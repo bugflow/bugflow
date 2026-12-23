@@ -40,6 +40,7 @@ from bugflow.review.domain.facts import (
     STOCKTAKE_TAKEN,
 )
 from bugflow.review.domain.models.finding import Finding
+from bugflow.review.domain.models.gnome_setting import DEFAULT_TENANT
 from bugflow.review.domain.models.judgement import JudgeIdentity
 from bugflow.shared.domain.values.correlation import Correlation
 
@@ -240,7 +241,8 @@ class StocktakeTaken:
     """One stocktake of a layer: the period it covered, the two commits
     a review of it compares and the pull requests that merged in it.
     ``since`` is None on a layer's first stocktake, and the commits are
-    None where the stocktake recorded none."""
+    None where the stocktake recorded none. ``tenant`` is whose layer
+    took stock."""
 
     layer: str
     since: datetime | None
@@ -249,6 +251,7 @@ class StocktakeTaken:
     base_sha: str | None = None
     head_sha: str | None = None
     pull_requests: tuple[int, ...] = ()
+    tenant: str = DEFAULT_TENANT
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -515,6 +518,7 @@ def _taken(p: Mapping[str, Any]) -> StocktakeTaken:
         base_sha=_text(p["base_sha"]),
         head_sha=_text(p["head_sha"]),
         pull_requests=tuple(int(n) for n in p["pull_requests"]),
+        tenant=str(p.get("tenant", DEFAULT_TENANT)),
     )
 
 

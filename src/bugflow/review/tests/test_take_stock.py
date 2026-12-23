@@ -102,6 +102,32 @@ def test_another_layers_mark_is_not_this_layers() -> None:
     assert weekly.since is None
 
 
+def test_another_tenants_mark_is_not_this_tenants() -> None:
+    """Two tenants take stock of one repository on layers of one name,
+    and the second reads everything the first did."""
+    first, journal = take(merged(1, SUNDAY - timedelta(days=1)))
+    theirs = TakeStockUseCase(journal, Clock(), tenant="brand")
+    request = TakeStockRequest(
+        forge=REF.forge,
+        repo=f"{REF.owner}/{REF.repo}",
+        layer="weekly",
+        correlation=Correlation(workflow_id=RUN.workflow_id, run_id="b-1"),
+    )
+    second = theirs.execute(request)
+    assert (second.since, second.merged) == (None, first.merged) == (None, 1)
+
+    again = theirs.execute(
+        request.model_copy(
+            update={
+                "correlation": Correlation(
+                    workflow_id=RUN.workflow_id, run_id="b-2"
+                )
+            }
+        )
+    )
+    assert (again.since, again.merged) == (SUNDAY, 0)
+
+
 def test_the_mark_carries_the_commit_the_next_range_diffs_from() -> None:
     response, journal = take(merged(1, SUNDAY - timedelta(days=2)))
     assert response.head_sha == "a" * 40

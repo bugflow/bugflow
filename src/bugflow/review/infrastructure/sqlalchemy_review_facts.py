@@ -899,6 +899,7 @@ def read_facts(
                 "merged",
                 "base_sha",
                 "head_sha",
+                "tenant",
             ),
             pull_requests=tuple(
                 child["pull_request"]
