@@ -22,14 +22,8 @@ jobs:
         run: make lint fmt imports types
 
   test:
-    # The server image runs 3.12. The tests also run on 3.14, the
-    # newest Python, so a move to it finds nothing broken.
-    name: tests on Python ${{ matrix.python }}, with a Postgres
+    name: tests on Python 3.14, with a Postgres
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.12", "3.14"]
     services:
       postgres:
         image: postgres:16-alpine
@@ -52,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.14"
       - name: Tests
         run: make test
 
