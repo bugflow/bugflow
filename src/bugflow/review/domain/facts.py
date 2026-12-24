@@ -60,7 +60,8 @@ REACTION_RECORDED = "reaction.recorded"
 PR_CLOSED = "pr.closed"
 
 #: A stocktake ran for a layer. The payload gives the range it covered.
-#: The latest of these for a layer is the layer's mark.
+#: The latest whose range a reviewer completed a review of is that
+#: reviewer's mark on the layer.
 STOCKTAKE_TAKEN = "stocktake.taken"
 
 #: A pull request was merged. The forge context records this fact. This

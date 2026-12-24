@@ -13,6 +13,7 @@ from bugflow.review.domain.models.grading import Grading
 from bugflow.review.domain.models.journal_facts import StocktakeTaken
 from bugflow.review.dtos.review_range import CollectRangeReviewRequest
 from bugflow.review.dtos.take_stock import TakeStockRequest
+from bugflow.review.tests.payloads import taken_stock
 from bugflow.review.tests.test_a_stocktake_reviews_its_range import (
     AT,
     RUN,
@@ -101,11 +102,25 @@ def test_only_same_origin_merges_and_marks_define_the_range(
     store: Any,
 ) -> None:
     journal, _ = store
+    marks = [
+        fact("stocktake.taken", ORIGIN, 7, head="base"),
+        fact("stocktake.taken", OTHER, 0, head="foreign-base"),
+        fact("stocktake.taken", None, 0, head="unresolved-base"),
+    ]
     journal.append(
         [
-            fact("stocktake.taken", ORIGIN, 7, head="base"),
-            fact("stocktake.taken", OTHER, 0, head="foreign-base"),
-            fact("stocktake.taken", None, 0, head="unresolved-base"),
+            *marks,
+            # A stocktake is a mark once its review completed.
+            *(
+                replace(
+                    mark,
+                    event_id=uuid4(),
+                    event_type="stocktake.reviewed",
+                    agent_id="safety",
+                    payload=taken_stock(agent_id="safety"),
+                )
+                for mark in marks
+            ),
             fact("pr.merged", ORIGIN, 1, 1, "same-head"),
             fact("pr.merged", OTHER, 1, 2, "foreign-head"),
             fact("pr.merged", None, 1, 3, "unresolved-head"),
