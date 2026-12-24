@@ -36,6 +36,7 @@ from bugflow.review.dtos.take_stock import TakeStockRequest
 from bugflow.review.infrastructure.sqlalchemy_gnome_settings import (
     SqlAlchemyGnomeSettings,
 )
+from bugflow.review.tests.payloads import taken_stock
 from bugflow.shared.domain.models.journal_entry import JournalEntry
 from bugflow.shared.domain.values.correlation import Correlation
 
@@ -152,10 +153,12 @@ def test_each_worker_takes_stock_from_its_own_tenants_mark(
     database_url: str,
 ) -> None:
     """Both tenants' weekly stocktakes of one repository cover the merge,
-    whichever runs first, and each one's next starts at its own mark."""
+    whichever runs first, and each one's next starts at the range its own
+    reviewer completed a review of."""
     two_tenants(database_url)
     deployments = SqlAlchemyPolicyDeployments(database_url)
-    review_journal(database_url, None).append(
+    journal = review_journal(database_url, None)
+    journal.append(
         [
             JournalEntry(
                 event_id=uuid4(),
@@ -172,25 +175,45 @@ def test_each_worker_takes_stock_from_its_own_tenants_mark(
             )
         ]
     )
-    merged = {}
+    merged: dict[str, list[int]] = {}
     for tenant in ("default", "brand"):
         reviewers = reviewers_in_force(deployments, CHECKS, tenant=tenant)
         assert reviewers is not None
         activities = activities_from_environment(
             {"DATABASE_URL": database_url}, reviewers
         )
-        merged[tenant] = [
-            activities.take_stock(
+        merged[tenant] = []
+        for turn in (1, 2):
+            run = Correlation(
+                workflow_id="stocktake/github/example-org/gadgets",
+                run_id=f"{tenant}-{turn}",
+            )
+            taken = activities.take_stock(
                 TakeStockRequest(
                     forge=GADGETS[0],
                     repo=GADGETS[1],
                     layer="weekly",
-                    correlation=Correlation(
-                        workflow_id="stocktake/github/example-org/gadgets",
-                        run_id=f"{tenant}-{turn}",
-                    ),
+                    agent_id="prose",
+                    correlation=run,
                 )
-            ).merged
-            for turn in (1, 2)
-        ]
+            )
+            merged[tenant].append(taken.merged)
+            journal.append(
+                [
+                    JournalEntry(
+                        event_id=uuid4(),
+                        occurred_at=datetime.now(UTC),
+                        event_type="stocktake.reviewed",
+                        forge=GADGETS[0],
+                        repo=GADGETS[1],
+                        pr_number=None,
+                        commit_sha=None,
+                        corpus_version=None,
+                        workflow_id=run.workflow_id,
+                        run_id=run.run_id,
+                        agent_id="prose",
+                        payload=taken_stock(agent_id="prose"),
+                    )
+                ]
+            )
     assert merged == {"default": [1, 0], "brand": [1, 0]}

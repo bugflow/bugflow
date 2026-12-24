@@ -1003,8 +1003,8 @@ class ReviewActivities:
 
     @activity.defn(name=TAKE_STOCK_ACTIVITY)
     def take_stock(self, request: TakeStockRequest) -> TakeStockResponse:
-        """Return the range a layer has not taken stock of, and record
-        the mark that says it has now."""
+        """Return the range the reviewer has not completed a review of,
+        and record it."""
         try:
             origin = https_origin(
                 self._repository_endpoints.get(request.forge), request.repo

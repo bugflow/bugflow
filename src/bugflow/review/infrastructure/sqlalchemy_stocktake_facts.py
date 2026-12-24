@@ -3,8 +3,8 @@ row is (ADR 007).
 
 A ``stocktake.taken`` row is one stocktake of a tenant's layer: the
 period it covered, the two commits a review of it compares and how many
-pull requests merged in it, each a row of its own. The latest for a
-tenant's layer is the layer's mark.
+pull requests merged in it, each a row of its own. The latest
+whose range a reviewer completed a review of is that reviewer's mark.
 
 A ``stocktake.dispatched`` row is a step of a stocktake review's
 dispatch, named by ``step``: ``dispatched`` with the runner and the

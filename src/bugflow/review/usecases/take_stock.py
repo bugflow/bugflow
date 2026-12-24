@@ -1,9 +1,13 @@
-"""Work out the range one stocktake covers, and leave the layer's mark.
+"""Work out the range one stocktake covers for one reviewer.
 
-A stocktake covers what merged in a repository between the layer's last
-mark and now. This use case works out that range and records a new
-mark. It records the mark whether or not anything merged. Otherwise a
-layer with a quiet period would cover the same period again next time.
+A stocktake covers what merged in a repository between the reviewer's
+last completed review of the layer's range and now. This use case works
+out that range and records it.
+
+What it records becomes the reviewer's mark only when the reviewer
+completes its review in the same run. A review that was refused, failed,
+stopped short or answered out of shape recorded no findings, so the next
+stocktake covers its range again, with what has merged since.
 
 A mark is one tenant's. Two tenants may each take stock of a repository
 on a layer of the same name, and neither starts from the other's mark.
@@ -11,9 +15,16 @@ on a layer of the same name, and neither starts from the other's mark.
 It reviews nothing. What is done with the range is up to the caller.
 """
 
-from bugflow.review.domain.facts import PR_MERGED, STOCKTAKE_TAKEN
+from bugflow.review.domain.facts import (
+    PR_MERGED,
+    STOCKTAKE_REVIEWED,
+    STOCKTAKE_TAKEN,
+)
 from bugflow.review.domain.models.gnome_setting import DEFAULT_TENANT
-from bugflow.review.domain.models.journal_facts import StocktakeTaken
+from bugflow.review.domain.models.journal_facts import (
+    StocktakeReview,
+    StocktakeTaken,
+)
 from bugflow.review.domain.models.stocktake import (
     Mark,
     Merged,
@@ -65,7 +76,11 @@ class TakeStockUseCase:
             [
                 JournalEntry(
                     event_id=event_id(
-                        request.correlation, STOCKTAKE_TAKEN, request.layer
+                        request.correlation,
+                        STOCKTAKE_TAKEN,
+                        f"{request.layer}/{request.agent_id}"
+                        if request.agent_id
+                        else request.layer,
                     ),
                     occurred_at=now,
                     event_type=STOCKTAKE_TAKEN,
@@ -76,6 +91,7 @@ class TakeStockUseCase:
                     corpus_version=None,
                     workflow_id=request.correlation.workflow_id,
                     run_id=request.correlation.run_id,
+                    agent_id=request.agent_id or None,
                     payload={
                         "tenant": self._tenant,
                         "layer": request.layer,
@@ -105,29 +121,31 @@ class TakeStockUseCase:
     def _mark(
         self, request: TakeStockRequest, journal: RepositoryJournal
     ) -> Mark | None:
-        """The latest mark this tenant's layer left on the repository, or
-        None if it has left none.
+        """The latest stocktake of this tenant's layer whose range the
+        reviewer completed a review of, or None if there is none.
 
-        Journal entries are never changed, so there is a mark for every
-        stocktake, and the last one is the mark. A mark is read from its
-        table, which the entry carries as its fact (ADR 007).
+        A request that names no reviewer, which a workflow run started
+        by an earlier release sends, takes any reviewer's. A stocktake
+        an earlier release recorded names no reviewer, and is the mark
+        of each that completed a review in its run.
         """
+        completed = {
+            (entry.workflow_id, entry.run_id, entry.fact.agent_id)
+            for entry in journal.events(STOCKTAKE_REVIEWED)
+            if isinstance(entry.fact, StocktakeReview)
+            and entry.fact.outcome == "completed"
+            and request.agent_id in ("", entry.fact.agent_id)
+        }
         marks = [
-            (entry.occurred_at, entry.fact)
+            Mark(taken_at=entry.occurred_at, head_sha=entry.fact.head_sha)
             for entry in journal.events(STOCKTAKE_TAKEN)
             if isinstance(entry.fact, StocktakeTaken)
             and entry.fact.layer == request.layer
             and entry.fact.tenant == self._tenant
+            and any(
+                (entry.workflow_id, entry.run_id) == (workflow_id, run_id)
+                and entry.agent_id in (None, agent_id)
+                for workflow_id, run_id, agent_id in completed
+            )
         ]
-        if not marks:
-            return None
-        taken_at, _ = marks[-1]
-        # The commit is taken from the latest mark that has one. A
-        # stocktake of an empty range records the time and no commit,
-        # so a quiet period does not change what the next review
-        # compares against.
-        stopped_at = next(
-            (fact.head_sha for _, fact in reversed(marks) if fact.head_sha),
-            None,
-        )
-        return Mark(taken_at=taken_at, head_sha=stopped_at)
+        return marks[-1] if marks else None

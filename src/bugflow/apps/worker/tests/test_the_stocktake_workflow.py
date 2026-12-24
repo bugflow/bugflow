@@ -60,6 +60,7 @@ stopped: list[Handle] = []
 waited_for: list[float] = []
 worth = True
 running = False
+reviewers = ["safety"]
 answers: list[str] = []
 collected_at: list[datetime] = []
 
@@ -79,7 +80,7 @@ async def fake_take_stock(request: TakeStockRequest) -> TakeStockResponse:
 
 @activity.defn(name=STOCKTAKE_REVIEWERS_ACTIVITY)
 async def fake_reviewers(layer: str, forge: str, repo: str) -> list[str]:
-    return ["safety"]
+    return reviewers
 
 
 @activity.defn(name=STOCKTAKE_DISPATCH_ACTIVITY)
@@ -151,8 +152,8 @@ REQUEST = TakeStockRequest(
 def take_stock(
     histories: list[WorkflowHistory] | None = None,
     signals: int = 0,
-) -> TakeStockResponse:
-    async def run() -> TakeStockResponse:
+) -> list[TakeStockResponse]:
+    async def run() -> list[TakeStockResponse]:
         async with await WorkflowEnvironment.start_time_skipping(
             data_converter=pydantic_data_converter
         ) as env:
@@ -189,7 +190,7 @@ def take_stock(
                         StocktakeWorkflow.review_complete,
                         args=["safety", "ses-1"],
                     )
-                taken: TakeStockResponse = await handle.result()
+                taken: list[TakeStockResponse] = await handle.result()
                 if histories is not None:
                     histories.append(await handle.fetch_history())
                 return taken
@@ -201,7 +202,7 @@ def test_the_week_is_dispatched_read_and_graded() -> None:
     asked.clear()
     dispatched.clear()
     graded.clear()
-    taken = take_stock()
+    (taken,) = take_stock()
     assert (taken.merged, taken.worth_taking) == (2, True)
     assert [one.layer for one in asked] == ["weekly"]
     assert [one.agent_id for one in dispatched] == ["safety"]
@@ -233,11 +234,33 @@ def test_a_quiet_week_asks_nobody_anything() -> None:
     dispatched.clear()
     worth = False
     try:
-        taken = take_stock()
+        (taken,) = take_stock()
     finally:
         worth = True
     assert not taken.worth_taking
     assert dispatched == []
+
+
+def test_each_reviewer_is_given_a_range_of_its_own() -> None:
+    asked.clear()
+    dispatched.clear()
+    reviewers[:] = ["docs", "safety"]
+    try:
+        assert len(take_stock()) == 2
+    finally:
+        reviewers[:] = ["safety"]
+    assert [one.agent_id for one in asked] == ["docs", "safety"]
+    assert [one.agent_id for one in dispatched] == ["docs", "safety"]
+
+
+def test_a_layer_with_no_reviewer_covers_nothing() -> None:
+    asked.clear()
+    reviewers.clear()
+    try:
+        assert take_stock() == []
+    finally:
+        reviewers[:] = ["safety"]
+    assert asked == []
 
 
 HISTORY = Path(__file__).parent / "histories" / "stocktake.json"

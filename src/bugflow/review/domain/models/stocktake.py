@@ -2,10 +2,11 @@
 
 A stocktake runs on a schedule, for one layer. A layer is a named
 period, such as a week or a quarter. A stocktake covers what merged
-between the layer's last stocktake and now.
+between a reviewer's last completed review on the layer and now.
 
-Each stocktake leaves a mark that says when it ran. The next one starts
-from the mark, so nothing is covered twice. If nothing merged in the
+A stocktake whose range the reviewer completed a review of is that
+reviewer's mark. The next one starts from the mark, so what a review
+failed to cover is covered again. If nothing merged in the
 range, no review is run and the stocktake costs nothing.
 """
 
@@ -25,14 +26,13 @@ class Merged:
 
 @dataclass(frozen=True, kw_only=True)
 class Mark:
-    """When a layer last took stock of a repository, and the commit it
-    got to."""
+    """When a stocktake whose range a reviewer completed a review of was
+    taken, and the commit it got to."""
 
     taken_at: datetime
     #: The last commit that stocktake covered. The next stocktake
     #: compares against it, so that it reads only what changed since.
-    #: None if that range was empty, or if the mark is an old one that
-    #: recorded no commit.
+    #: None if the mark is an old one that recorded no commit.
     head_sha: str | None = None
 
 

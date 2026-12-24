@@ -44,10 +44,10 @@ apart. The typed table `policy_deploy` gains it too, and the
 the column writes rows that are still that tenant's.
 
 `stocktake` gains `tenant` too, and the `stocktake.taken` fact names it.
-A stocktake covers what merged since the layer's last one, and that mark
-is its tenant's: two tenants may take stock of one repository on layers
-of one name, and each covers the whole period since its own last
-stocktake. A stocktake held before the script is given the tenant that
+A stocktake covers what merged since the last one whose range the
+reviewer completed a review of, and that mark is its tenant's: two
+tenants may take stock of one repository on layers of one name, and each
+covers the whole period since its own. A stocktake held before the script is given the tenant that
 holds the deployment its journal row is stamped with.
 
 A tenant's name is lower case letters, digits and hyphens, the shape of

@@ -1,13 +1,14 @@
 """The workflow that runs one stocktake.
 
 A schedule starts it, once for each layer and each watched repository.
-It works out the range the layer has not yet covered and leaves the
-layer's mark. If nothing merged in the range it ends there, so a quiet
-period costs nothing.
+Each reviewer the layer has takes its turn. The workflow works out the
+range the reviewer has not yet completed a review of. If nothing merged
+in it the turn ends there, so a quiet period costs nothing. Otherwise
+the reviewer reviews the range: its run is dispatched, waited for,
+collected and graded. A run still going at the deadline is stopped.
 
-Otherwise each reviewer the layer has reviews the range, one after
-another: its run is dispatched, waited for, collected and graded. A run
-still going at the deadline is stopped.
+A review that does not complete leaves its range to the next stocktake.
+A layer with no reviewer for the repository covers nothing.
 """
 
 from datetime import timedelta
@@ -40,7 +41,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from bugflow.shared.domain.values.correlation import Correlation
 
-#: The activities: work out the range and leave the mark; list the
+#: The activities: work out a range and record it; list the
 #: reviewers the layer has; and the four steps of one review.
 TAKE_STOCK_ACTIVITY = "take_stock"
 STOCKTAKE_REVIEWERS_ACTIVITY = "stocktake_reviewers"
@@ -64,6 +65,11 @@ REVIEW_DEADLINE = timedelta(hours=2)
 WAIT_FOR_THE_NEXT = "stocktake-wait-for-the-next-completion"
 #: The id of a change: a run still going at the deadline is stopped.
 STOP_AT_DEADLINE = "stocktake-stop-at-deadline"
+
+#: The id of a change: each reviewer has a range of its own, from its
+#: last completed review. Before, one range was worked out for the layer
+#: and every reviewer reviewed it.
+A_RANGE_FOR_EACH_REVIEWER = "stocktake-a-range-for-each-reviewer"
 
 #: How long the older ways of waiting wait between collecting.
 POLL = timedelta(minutes=10)
@@ -99,7 +105,8 @@ class StocktakeWorkflow:
         self._told[agent_id] = self._told.get(agent_id, 0) + 1
 
     @workflow.run
-    async def run(self, request: TakeStockRequest) -> TakeStockResponse:
+    async def run(self, request: TakeStockRequest) -> list[TakeStockResponse]:
+        """Return the range worked out for each reviewer, in turn."""
         # The request's workflow run is replaced by this run's own. A
         # schedule sends the same request every time it fires. If the
         # run in it were used, every stocktake would record its facts
@@ -113,6 +120,29 @@ class StocktakeWorkflow:
                 )
             }
         )
+        if not workflow.patched(A_RANGE_FOR_EACH_REVIEWER):
+            taken = await self._take_stock(request)
+            if taken.worth_taking and taken.head_sha is not None:
+                for agent_id in await self._reviewers(
+                    request.layer, request.forge, request.repo
+                ):
+                    await self._read_the_week(request, taken, agent_id)
+            return [taken]
+        ranges = []
+        for agent_id in await self._reviewers(
+            request.layer, request.forge, request.repo
+        ):
+            taken = await self._take_stock(
+                request.model_copy(update={"agent_id": agent_id})
+            )
+            ranges.append(taken)
+            if taken.worth_taking and taken.head_sha is not None:
+                await self._read_the_week(request, taken, agent_id)
+        return ranges
+
+    @staticmethod
+    async def _take_stock(request: TakeStockRequest) -> TakeStockResponse:
+        """Work out the range the request's reviewer has not covered."""
         taken: TakeStockResponse = await workflow.execute_activity(
             TAKE_STOCK_ACTIVITY,
             request,
@@ -120,12 +150,6 @@ class StocktakeWorkflow:
             start_to_close_timeout=timedelta(minutes=2),
             retry_policy=RetryPolicy(maximum_attempts=3),
         )
-        if not taken.worth_taking or taken.head_sha is None:
-            return taken
-        for agent_id in await self._reviewers(
-            request.layer, request.forge, request.repo
-        ):
-            await self._read_the_week(request, taken, agent_id)
         return taken
 
     async def _reviewers(self, layer: str, forge: str, repo: str) -> list[str]:
